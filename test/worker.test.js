@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Miniflare, Response } from 'miniflare';
+
+const origin = 'https://ins.example';
+test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
+  let calls = 0;
+  const mf = new Miniflare({
+    modules:true, modulesRules:[{type:'ESModule',include:['**/*.js']}], scriptPath:'src/worker.js', compatibilityDate:'2026-03-01',
+    durableObjects:{QUOTA:{className:'Quota',useSQLite:true}},
+    bindings:{DAILY_SITE_LIMIT:'100',REDFOX_API_KEY:'test-only'},
+    outboundService: async req=>{
+      if (new URL(req.url).hostname === 'redfox.hk') {
+        calls++;
+        return Response.json({code:2000,data:{videoUrl:'https://example.cdninstagram.com/file.mp4'}});
+      }
+      if (req.headers.get('range')) return new Response('st',{status:206,headers:{'content-type':'video/mp4','content-range':'bytes 2-3/4'}});
+      return new Response('test',{headers:{'content-type':'video/mp4'}});
+    },
+  });
+  t.after(()=>mf.dispose());
+  const url='https://www.instagram.com/reel/Dasg6uZuD5B/';
+  const send=(value,from=origin)=>mf.dispatchFetch(origin+'/api/parse',{method:'POST',
+    headers:{origin:from,'Content-Type':'application/json'},body:JSON.stringify({url:value})});
+  assert.equal((await send(url,'https://elsewhere.example')).status,403);
+  assert.equal((await send('invalid')).status,400);
+  const results=await Promise.all([send(url),send(url)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);
+  assert.equal(calls,1);
+  const data=await results.find(r=>r.ok).json();
+  assert.equal(data.total,1);
+  assert.equal(data.remaining,29);
+  const file=origin+'/api/file/'+data.items[0].id;
+  const dl=await mf.dispatchFetch(file+'?save');
+  assert.match(dl.headers.get('content-disposition'),/attachment.*mp4/);
+  assert.equal(await dl.text(),'test');
+  const partial=await mf.dispatchFetch(file,{headers:{range:'bytes=2-3'}});
+  assert.equal(partial.status,206);
+  assert.equal(await partial.text(),'st');
+  const expired=await mf.dispatchFetch(origin+'/api/file/'+crypto.randomUUID()+'?save');
+  assert.equal(expired.status,410);
+  assert.equal(expired.headers.get('content-disposition'),null);
+});

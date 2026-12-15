@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ins解析下载</title>
+<meta name="description" content="粘贴 Instagram 帖子或 Reels 链接，预览并下载公开的图片和视频。">
+<meta name="theme-color" content="#f4eedc">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239e452b'/%3E%3Cpath d='M14 24V14h10M40 14h10v10M50 40v10H40M24 50H14V40' fill='none' stroke='%23fbf7eb' stroke-width='4'/%3E%3Cpath d='M27 22v20l16-10z' fill='%23fbf7eb'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ins解析下载">
+<meta property="og:title" content="ins解析下载">
+<meta property="og:description" content="粘贴 Instagram 帖子或 Reels 链接，预览并下载公开的图片和视频。">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ins解析下载">
+<meta name="twitter:description" content="粘贴 Instagram 帖子或 Reels 链接，预览并下载公开的图片和视频。">
+<link rel="stylesheet" href="jiexi.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div class="jx-wrap">
+  <header class="jx-top">
+    <svg class="jx-mark" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+      <path class="jx-mark-crop" d="M5 10V5h5M18 5h5v5M23 18v5h-5M10 23H5v-5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path class="jx-mark-play" d="M12 10.2v7.6l6.4-3.8-6.4-3.8z" fill="currentColor"/>
+    </svg>
+    <div class="jx-brand">
+      <div class="jx-brand-name">ins解析下载</div>
+      <div class="jx-brand-sub">Instagram</div>
+    </div>
+    <p class="jx-quota">今日剩余 <b id="quotaCount">-</b> 次</p>
+  </header>
+
+  <section class="jx-hero">
+    <div class="jx-lead">
+      <div class="jx-copy">
+        <h1>保存 Instagram<br>视频和图片</h1>
+        <p class="jx-sub">粘贴公开帖子或 Reels 链接，预览并下载视频或图片。</p>
+        <p class="jx-count">本站已解析 <b id="parseCount">-</b> 次</p>
+      </div>
+
+      <div class="card jx-work">
+        <label class="jx-input-label" for="urlInput">分享文字或链接</label>
+        <div class="jx-field">
+          <textarea id="urlInput" maxlength="4096" placeholder="粘贴 Instagram 分享链接，或整段分享文字"></textarea>
+          <div class="jx-field-tools">
+            <button type="button" class="btn ghost" id="pasteBtn">粘贴</button>
+            <button type="button" class="btn ghost" id="clearBtn">清空</button>
+          </div>
+        </div>
+        <button type="button" class="btn" id="parseBtn" disabled>开始解析</button>
+        <div id="tsParseWidget"></div>
+        <div class="err" role="alert" id="errorMsg"></div>
+        <p class="hint">请仅保存你自己的作品，或已获授权保存的内容。<br>解析时仅将作品链接提交给 RedFox。</p>
+      </div>
+    </div>
+
+    <aside class="jx-moment" aria-label="作品预览">
+      <div class="jx-strip">
+        <div class="jx-frame">
+          <div class="jx-still">
+            <span class="jx-crops"></span>
+            <div class="jx-still-core">
+              <div class="jx-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2v9.6l8.4-4.8L9 7.2z" fill="currentColor"/></svg></div>
+              <p class="jx-guide">解析后在这里预览</p>
+            </div>
+            <div class="jx-pills"><span>9:16</span><span>Reels</span></div>
+          </div>
+        </div>
+      </div>
+      <div id="result" hidden>
+        <p id="caption"></p>
+        <div class="pager" hidden>
+          <button class="btn ghost" id="prev">上一项</button><span id="page"></span><button class="btn ghost" id="next">下一项</button>
+        </div>
+        <a class="btn" id="dlBtn" target="_blank" rel="noopener noreferrer">下载</a>
+        <a id="original" target="_blank" rel="noopener noreferrer">打开原文件</a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="jx-steps" aria-label="使用步骤">
+    <ol>
+      <li>
+        <span class="jx-step-no">01</span>
+        <div>
+          <div class="jx-step-t">复制链接</div>
+          <div class="jx-step-d">在 Instagram 里点分享，选复制链接</div>
+        </div>
+      </li>
+      <li>
+        <span class="jx-step-no">02</span>
+        <div>
+          <div class="jx-step-t">粘贴解析</div>
+          <div class="jx-step-d">贴到上面的输入框，点开始解析</div>
+        </div>
+      </li>
+      <li>
+        <span class="jx-step-no">03</span>
+        <div>
+          <div class="jx-step-t">保存作品</div>
+          <div class="jx-step-d">预览作品，点下载按钮保存视频或图片</div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,144 @@
+import { DurableObject } from 'cloudflare:workers';
+import { instagramLink } from '../public/link.js';
+import { ipLimitKey } from './ip.js';
+import { parse, mediaURL } from './redfox.js';
+
+const day = t => Math.floor((t + 8*3600000) / 86400000);
+const limit = 30;
+const reply = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
+const fail = (error, status) => reply({error}, status);
+
+// 一个站点共用一个实例。同步 SQLite 操作在请求间不会交错。
+export class Quota extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS counters(id TEXT PRIMARY KEY, d INTEGER, n INTEGER, last INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, url TEXT, expires INTEGER)');
+  }
+  count(id, d) {
+    const row = this.sql.exec('SELECT * FROM counters WHERE id=?', id).toArray()[0];
+    return { n: row?.d === d ? row.n : 0, last: row?.last || 0 };
+  }
+  status(ip) {
+    return {remaining: limit - this.count(ip, day(Date.now())).n, total: this.count('total', 0).n};
+  }
+  reserve(ip) {
+    const now = Date.now(), d = day(now);
+    const site = this.count('site', d), user = this.count(ip, d);
+    const cap = Number(this.env.DAILY_SITE_LIMIT);
+    if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
+    if (user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
+    const wait = Math.ceil((user.last + 60000 - now)/1000);
+    if (wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
+    this.sql.exec('INSERT OR REPLACE INTO counters VALUES(?,?,?,?),(?,?,?,?)',
+      'site',d,site.n+1,now,ip,d,user.n,now);
+    this.sql.exec("DELETE FROM counters WHERE id!='total' AND d<?", d-1);
+    this.sql.exec('DELETE FROM files WHERE expires <= ?',now);
+    return {d};
+  }
+  async success(ip, d, items) {
+    this.sql.exec("UPDATE counters SET n=n+1 WHERE id=? AND d=?",ip,d);
+    this.sql.exec("INSERT OR REPLACE INTO counters VALUES('total',0,?,0)",this.count('total',0).n+1);
+    const expires = Date.now()+1800000;
+    for (const item of items) {
+      item.id = crypto.randomUUID();
+      this.sql.exec('INSERT INTO files VALUES(?,?,?)',item.id,item.url,expires);
+    }
+    await this.ctx.storage.setAlarm(expires);
+    return {items, ...this.status(ip)};
+  }
+  async alarm() {
+    this.sql.exec('DELETE FROM files WHERE expires <= ?', Date.now());
+    const next = this.sql.exec('SELECT MIN(expires) AS t FROM files').one().t;
+    if (next) await this.ctx.storage.setAlarm(next);
+  }
+  lookup(id) {
+    return this.sql.exec('SELECT url FROM files WHERE id=? AND expires>?',id,Date.now()).toArray()[0]?.url || null;
+  }
+}
+
+async function download(request, target, save) {
+  const url = mediaURL(target);
+  if (!url) return fail('下载链接已过期，请重新解析。',410);
+  const headers = {};
+  const range = request.headers.get('Range');
+  if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
+  const res = await fetch(url,{headers,redirect:'manual'});
+  const type = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const ext = new Map([['image/jpeg','jpg'],['image/webp','webp'],['image/png','png'],
+    ['image/avif','avif'],['video/mp4','mp4'],['video/webm','webm'],['video/quicktime','mov']]).get(type);
+  if (![200,206].includes(res.status) || !ext) return fail('下载失败，请打开原文件保存。',502);
+  const out = new Headers({'Content-Type':type,'X-Content-Type-Options':'nosniff',
+    'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'});
+  for (const name of ['content-length','content-range','accept-ranges']) {
+    if (res.headers.has(name)) out.set(name,res.headers.get(name));
+  }
+  if (save) out.set('Content-Disposition','attachment; filename="ins-'+Date.now()+'.'+ext+'"');
+  return new Response(res.body,{status:res.status,headers:out});
+}
+
+async function readBody(request) {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '', bytes = 0;
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > 16384) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, {stream:true});
+  }
+  try { return JSON.parse(text + decoder.decode()); } catch { return null; }
+}
+
+async function handle(request, env) {
+  const u = new URL(request.url);
+  const quota = env.QUOTA.getByName('insjiexi');
+  const ip = ipLimitKey(request.headers.get('CF-Connecting-IP') || 'local');
+  const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
+  const client = btoa(String.fromCharCode(...new Uint8Array(digest)));
+  const siteKey = env.TURNSTILE_SITE_KEY || '';
+  const ready = !!env.REDFOX_API_KEY && !!siteKey === !!env.TURNSTILE_SECRET_KEY;
+  if (u.pathname === '/api/status' && request.method === 'GET') {
+    return reply({...await quota.status(client), siteKey, ready});
+  }
+  if (/^\/api\/file\/[a-f0-9-]{36}$/.test(u.pathname) && request.method === 'GET') {
+    const response = await download(request, await quota.lookup(u.pathname.split('/').pop()),u.searchParams.has('save'));
+    if (!response.ok) return new Response((await response.json()).error, {status:response.status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+    return response;
+  }
+  if (u.pathname !== '/api/parse' || request.method !== 'POST') return fail('请求无效。',404);
+  if (request.headers.get('Origin') !== u.origin) return fail('请在本站提交链接。',403);
+  if (!/^application\/json(;|$)/i.test(request.headers.get('Content-Type') || '') ||
+      Number(request.headers.get('Content-Length')) > 16384) {
+    return fail('请粘贴完整的作品链接。',400);
+  }
+  const body = await readBody(request);
+  const link = instagramLink(body?.url);
+  if (!link) return fail('请输入 Instagram 公开帖子或 Reels 链接。',400);
+  if (!ready) return fail('解析服务尚未配置。',503);
+  if (siteKey) {
+    if (!body.token || body.token.length > 2048) return fail('请先完成人机验证。',403);
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+      method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.token})
+    });
+    const v = await res.json();
+    if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return fail('验证失败，请重试。',403);
+  }
+  const slot = await quota.reserve(client);
+  if (slot.error) return fail(slot.error,429);
+  const data = await parse(link,env.REDFOX_API_KEY);
+  if (!data) return fail('没有可下载的媒体，请检查作品是否公开。',422);
+  return reply({title:data.title, ...await quota.success(client, slot.d, data.items)});
+}
+export default {
+  async fetch(request,env) {
+    try { return await handle(request,env); }
+    catch { return fail('服务暂时不可用，请稍后再试。',502); }
+  }
+};

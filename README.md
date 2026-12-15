@@ -1,1 +1,28 @@
 # insjiexi
+
+## ins解析下载
+
+Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已获许可的公开作品。支持直接粘贴分享文字，也可在页面地址后加 `#url=` 和编码后的 Instagram 链接预填。预填不会自动发起付费调用。
+
+### 配置与发布
+
+在仓库 Settings → Secrets and variables → Actions 添加下列 Repository secrets。
+
+| 名称 | 用途 |
+| --- | --- |
+| CLOUDFLARE_API_TOKEN | 目标账户的 Workers Scripts 编辑权限，建议只限该账户 |
+| CLOUDFLARE_ACCOUNT_ID | 已开通 workers.dev 的 Cloudflare 账户 ID |
+| REDFOX_API_KEY | [RedFox 密钥管理](https://redfox.hk/settings/api-keys) 中生成的可用密钥 |
+| TURNSTILE_SITE_KEY、TURNSTILE_SECRET_KEY | 可选，建议公开运营前同时配置。Turnstile 需允许实际访问域名 |
+
+推送 main 或从 Actions 手动运行 Test and deploy to Cloudflare。工作流先测试和试构建，再发布到 insjiexi Worker。没有必填密钥时中止发布。Cloudflare 密钥仅用于部署，RedFox 和验证密钥由 Worker 读取。原有 Worker 密钥不会因省略而删除。
+
+用 Node.js 24 执行 `npm ci`、`npm test`、`npm run build`。本地调试运行 `npm run dev`，可在未跟踪的 .dev.vars 中配置 REDFOX_API_KEY。没有密钥时页面提示服务未配置。自动化测试模拟上游，不消耗解析额度。
+
+### 接口与限额
+
+[RedFox Instagram 文档](https://redfox.hk/apis/Instagram) 中，Reels 和 TV 使用 POST /story/api/parseWork/videoDownload/instagram，参数为 url。普通帖子使用 POST /story/api/ins/postDetail，参数为 codeOrUrl。一次提交最多调用一个接口，先去掉链接的跟踪参数。可下载内容取决于上游实际返回，无法保证轮播完整性。预览和下载仅转发允许的 HTTPS 媒体，不跟随跳转。
+
+每个 IP（IPv6 按 /64）每天最多成功解析 30 次，两次提交至少相隔 60 秒。wrangler.toml 的 DAILY_SITE_LIMIT 默认限制全站每天 100 次上游请求，含失败请求。均按北京时间零点重置。没有 Turnstile 时仅靠限流保护额度。计数与临时媒体地址由独立的 SQLite Durable Object 管理，使用 IP 摘要作为计数键。下载凭据有效 30 分钟，上游地址可能提前过期。请勿分享临时链接。
+
+页面沿用同系列站点排版并调整预览和下载交互。原排版参考 [unslop](https://heydamir.design/unslop)（Damir Sokolovsky，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。字体许可见 public/fonts。
