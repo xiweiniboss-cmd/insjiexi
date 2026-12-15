@@ -1,4 +1,4 @@
-name: Test and deploy to Cloudflare
+name: Verify insjiexi
 on:
   push:
     branches: [main]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: insjiexi-production
+  group: insjiexi-tests
   cancel-in-progress: false
 jobs:
   verify:
@@ -23,32 +23,3 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Deploy Worker
-        if: github.ref == 'refs/heads/main'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          REDFOX_API_KEY: ${{ secrets.REDFOX_API_KEY }}
-          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
-          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing=()
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID REDFOX_API_KEY; do
-            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} )); then
-            echo "::error::Deployment blocked. Missing Actions secrets: ${missing[*]}"
-            exit 1
-          fi
-          if [[ -z "$TURNSTILE_SITE_KEY" && -n "$TURNSTILE_SECRET_KEY" || -n "$TURNSTILE_SITE_KEY" && -z "$TURNSTILE_SECRET_KEY" ]]; then
-            echo "::error::Set both Turnstile keys together."
-            exit 1
-          fi
-          file=$(mktemp)
-          trap 'rm -f "$file"' EXIT
-          node -e 'const {REDFOX_API_KEY,TURNSTILE_SITE_KEY,TURNSTILE_SECRET_KEY}=process.env; console.log(JSON.stringify({REDFOX_API_KEY,...(TURNSTILE_SITE_KEY?{TURNSTILE_SITE_KEY,TURNSTILE_SECRET_KEY}:{})}))' > "$file"
-          mv "$file" "$file.json"
-          file="$file.json"
-          npx --no-install wrangler deploy --secrets-file "$file"

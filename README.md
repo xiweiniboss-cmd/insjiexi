@@ -6,16 +6,9 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 
 ### 配置与发布
 
-在仓库 Settings → Secrets and variables → Actions 添加下列 Repository secrets。
+[线上站点](https://insjiexi.xiweiniboss.workers.dev/) 使用 Cloudflare Workers Builds。推送到 main 后，Cloudflare 在仓库根目录运行 `npm test`，通过后执行 `npx wrangler deploy`。GitHub Actions 单独做测试和试构建，无需部署密钥。
 
-| 名称 | 用途 |
-| --- | --- |
-| CLOUDFLARE_API_TOKEN | 目标账户的 Workers Scripts 编辑权限，建议只限该账户 |
-| CLOUDFLARE_ACCOUNT_ID | 已开通 workers.dev 的 Cloudflare 账户 ID |
-| REDFOX_API_KEY | [RedFox 密钥管理](https://redfox.hk/settings/api-keys) 中生成的可用密钥 |
-| TURNSTILE_SITE_KEY、TURNSTILE_SECRET_KEY | 必填。两个都配置才允许解析（fail-closed）；Turnstile 组件需允许实际访问域名 |
-
-推送 main 或从 Actions 手动运行 Test and deploy to Cloudflare。工作流先测试和试构建，再发布到 insjiexi Worker。没有必填密钥时中止发布。Cloudflare 密钥仅用于部署，RedFox 和验证密钥由 Worker 读取。原有 Worker 密钥不会因省略而删除。
+部署令牌由 Cloudflare Workers Builds 管理。轮换时，在 Cloudflare 控制台更新构建配置。解析密钥 `REDFOX_API_KEY` 通过 Worker 的「变量和机密」配置，重新部署沿用已有密钥。人机验证为必填：需同时设置 `TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`，没配齐时暂停解析（fail-closed），并在 Turnstile 中允许实际站点域名。
 
 用 Node.js 24 执行 `npm ci`、`npm test`、`npm run build`。本地调试运行 `npm run dev`，可在未跟踪的 .dev.vars 中配置 REDFOX_API_KEY。没有密钥时页面提示服务未配置。自动化测试模拟上游，不消耗解析额度。
 
