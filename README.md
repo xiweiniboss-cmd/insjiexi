@@ -13,7 +13,7 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 | CLOUDFLARE_API_TOKEN | 目标账户的 Workers Scripts 编辑权限，建议只限该账户 |
 | CLOUDFLARE_ACCOUNT_ID | 已开通 workers.dev 的 Cloudflare 账户 ID |
 | REDFOX_API_KEY | [RedFox 密钥管理](https://redfox.hk/settings/api-keys) 中生成的可用密钥 |
-| TURNSTILE_SITE_KEY、TURNSTILE_SECRET_KEY | 可选，建议公开运营前同时配置。Turnstile 需允许实际访问域名 |
+| TURNSTILE_SITE_KEY、TURNSTILE_SECRET_KEY | 必填。两个都配置才允许解析（fail-closed）；Turnstile 组件需允许实际访问域名 |
 
 推送 main 或从 Actions 手动运行 Test and deploy to Cloudflare。工作流先测试和试构建，再发布到 insjiexi Worker。没有必填密钥时中止发布。Cloudflare 密钥仅用于部署，RedFox 和验证密钥由 Worker 读取。原有 Worker 密钥不会因省略而删除。
 

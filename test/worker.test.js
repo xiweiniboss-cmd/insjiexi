@@ -8,8 +8,9 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   const mf = new Miniflare({
     modules:true, modulesRules:[{type:'ESModule',include:['**/*.js']}], scriptPath:'src/worker.js', compatibilityDate:'2026-03-01',
     durableObjects:{QUOTA:{className:'Quota',useSQLite:true}},
-    bindings:{DAILY_SITE_LIMIT:'100',REDFOX_API_KEY:'test-only'},
+    bindings:{DAILY_SITE_LIMIT:'100',REDFOX_API_KEY:'test-only',TURNSTILE_SITE_KEY:'site-test',TURNSTILE_SECRET_KEY:'secret-test'},
     outboundService: async req=>{
+      if (new URL(req.url).hostname === 'challenges.cloudflare.com') return Response.json({success:true,hostname:'ins.example',action:'parse'});
       if (new URL(req.url).hostname === 'redfox.hk') {
         calls++;
         return Response.json({code:2000,data:{videoUrl:'https://example.cdninstagram.com/file.mp4'}});
@@ -21,7 +22,7 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   t.after(()=>mf.dispose());
   const url='https://www.instagram.com/reel/Dasg6uZuD5B/';
   const send=(value,from=origin)=>mf.dispatchFetch(origin+'/api/parse',{method:'POST',
-    headers:{origin:from,'Content-Type':'application/json'},body:JSON.stringify({url:value})});
+    headers:{origin:from,'Content-Type':'application/json'},body:JSON.stringify({url:value,token:'pass'})});
   assert.equal((await send(url,'https://elsewhere.example')).status,403);
   assert.equal((await send('invalid')).status,400);
   const results=await Promise.all([send(url),send(url)]);
