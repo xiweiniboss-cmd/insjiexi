@@ -1,3 +1,4 @@
+import { verificationBox } from './verification.js';
 import { instagramLink } from './link.js';
 
 const byId = id => document.getElementById(id);
@@ -7,13 +8,36 @@ const preview = document.querySelector('.jx-still');
 const emptyPreview = [...preview.children];
 const pager = document.querySelector('.pager');
 const error = message => { byId('errorMsg').textContent = message; };
-let items = [], position = 0, widget, ready = false;
+let items = [], position = 0, parsing = false;
+let pendingLink = null;
+const box = verificationBox(byId('tsParseWidget'), counts, state => {
+  if (!pendingLink) return;
+  byId('verificationHelp').hidden = !state.message;
+  byId('verificationMessage').textContent = state.message;
+  parseButton.textContent = state.label;
+  if (state.token) {
+    const link = pendingLink;
+    cancelVerification();
+    submit(link, state.token);
+  }
+});
+function cancelVerification() {
+  pendingLink = null;
+  box.cancel();
+  byId('verificationHelp').hidden = true;
+  parseButton.disabled = false;
+  parseButton.textContent = '开始解析';
+}
+byId('retryVerification').onclick = () => {
+  if (pendingLink) box.start();
+};
 
 function counts(data) {
   byId('quotaCount').textContent = data.remaining;
   byId('parseCount').textContent = data.total.toLocaleString('zh-CN');
 }
 function clearPreview() {
+  if (pendingLink) cancelVerification();
   preview.replaceChildren(...emptyPreview);
   byId('result').hidden = true;
   byId('original').removeAttribute('href');
@@ -72,19 +96,25 @@ byId('pasteBtn').onclick = async () => {
 };
 
 function busy(value) {
-  for (const el of [parseButton,input,byId('pasteBtn'),byId('clearBtn')]) el.disabled = value;
+  parsing = value;
+  for (const el of [input,byId('pasteBtn'),byId('clearBtn'),byId('retryVerification')]) el.disabled = value;
+  parseButton.disabled = value;
   parseButton.textContent = value ? '正在解析…' : '开始解析';
 }
-parseButton.onclick = async () => {
+parseButton.onclick = () => {
+  if (pendingLink || parsing) return;
   const link = instagramLink(input.value);
   if (!link) {
     input.focus();
     return error('请粘贴 Instagram 公开帖子或 Reels 的完整链接。');
   }
-  if (!ready) return error('解析服务尚未配置，请稍后再试。');
-  const token = widget === undefined ? '' : window.turnstile.getResponse(widget);
-  if (widget !== undefined && !token) return error('请先完成人机验证。');
   clearPreview();
+  pendingLink = link;
+  parseButton.disabled = true;
+  box.start();
+};
+
+async function submit(link, token) {
   busy(true);
   try {
     const response = await fetch('/api/parse',{
@@ -104,31 +134,14 @@ parseButton.onclick = async () => {
     error('连接超时或网络异常，请稍后重试。');
   } finally {
     busy(false);
-    if (widget !== undefined) window.turnstile.reset(widget);
   }
-};
-
-async function start() {
-  const prefill = new URLSearchParams(location.hash.slice(1)).get('url');
-  if (prefill && instagramLink(prefill)) input.value = prefill.slice(0,input.maxLength);
-  const res = await fetch('/api/status', {signal:AbortSignal.timeout(12000)});
-  if (!res.ok) throw new Error();
-  const data = await res.json();
-  counts(data);
-  if (data.siteKey && data.ready) {
-    const script = document.createElement('script');
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    await new Promise((resolve,reject) => {
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    widget = window.turnstile.render('#tsParseWidget',{
-      sitekey:data.siteKey, action:'parse', size:innerWidth < 400 ? 'compact' : 'normal'
-    });
-  }
-  ready = data.ready;
-  if (!ready) error('解析服务尚未配置，暂时无法下载。');
-  busy(false);
 }
-start().catch(() => error('服务加载失败，请刷新页面重试。'));
+
+const prefill = new URLSearchParams(location.hash.slice(1)).get('url');
+if (prefill && instagramLink(prefill)) input.value = prefill.slice(0,input.maxLength);
+// The initial quota lookup never contacts Turnstile or starts a parse.
+parseButton.disabled = false;
+fetch('/api/status', {signal:AbortSignal.timeout(12000)})
+  .then(res => res.json())
+  .then(data => { if (byId('quotaCount').textContent === '-' && data.ready) counts(data); })
+  .catch(() => {}); // The first click retries the lookup.

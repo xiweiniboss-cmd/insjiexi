@@ -860,7 +860,34 @@ body { background-color: var(--jx-paper); background-image: radial-gradient(elli
   }
 }
 .err:not(:empty) { display: block; margin-top: 12px; }
-#tsParseWidget:not(:empty) { margin-top: 12px; overflow: hidden; }
+#tsParseWidget:not(:empty) { margin-top: 14px; line-height: 0; }
+#tsParseWidget.compact { display: flex; justify-content: center; }
+.verification-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--jx-secondary);
+  font-size: var(--jx-text-sm);
+  margin-top: 8px;
+}
+#retryVerification {
+  color: var(--jx-accent-text);
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+}
+.jx-work #parseBtn:disabled {
+  background: var(--jx-raised);
+  color: var(--jx-secondary);
+  border: 1px solid var(--jx-hairline-strong);
+  opacity: 1;
+}
+@media (min-width: 352px) and (max-width: 365px) {
+  .jx-work { padding-inline: 9px; }
+}
 .jx-moment { flex-direction: column; align-items: center; min-width: 0; }
 .jx-strip { margin: auto; }
 .jx-still :is(img,video) { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:var(--jx-film); }

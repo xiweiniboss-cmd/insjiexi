@@ -50,8 +50,12 @@
             <button type="button" class="btn ghost" id="clearBtn">清空</button>
           </div>
         </div>
-        <button type="button" class="btn" id="parseBtn" disabled>开始解析</button>
+        <button type="button" class="btn" id="parseBtn" disabled aria-live="polite">开始解析</button>
         <div id="tsParseWidget"></div>
+        <div class="verification-help" id="verificationHelp" hidden>
+          <span id="verificationMessage" role="status"></span>
+          <button type="button" id="retryVerification">重新验证</button>
+        </div>
         <div class="err" role="alert" id="errorMsg"></div>
         <p class="hint">请仅保存你自己的作品，或已获授权保存的内容。<br>解析时仅将作品链接提交给 RedFox。</p>
       </div>
