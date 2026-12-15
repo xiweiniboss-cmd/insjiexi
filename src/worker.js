@@ -103,7 +103,9 @@ async function handle(request, env) {
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
   const client = btoa(String.fromCharCode(...new Uint8Array(digest)));
   const siteKey = env.TURNSTILE_SITE_KEY || '';
-  const ready = !!env.REDFOX_API_KEY && !!siteKey === !!env.TURNSTILE_SECRET_KEY;
+  // 与其他解析站一致：人机验证 fail-closed，两个 Turnstile 密钥没配齐就拒绝解析。
+  const verified = !!siteKey && !!env.TURNSTILE_SECRET_KEY;
+  const ready = !!env.REDFOX_API_KEY && verified;
   if (u.pathname === '/api/status' && request.method === 'GET') {
     return reply({...await quota.status(client), siteKey, ready});
   }
@@ -122,12 +124,17 @@ async function handle(request, env) {
   const link = instagramLink(body?.url);
   if (!link) return fail('请输入 Instagram 公开帖子或 Reels 链接。',400);
   if (!ready) return fail('解析服务尚未配置。',503);
-  if (siteKey) {
+  {
     if (!body.token || body.token.length > 2048) return fail('请先完成人机验证。',403);
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-      method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.token})
-    });
-    const v = await res.json();
+    let v;
+    try {
+      const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+        method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.token,
+          remoteip:request.headers.get('CF-Connecting-IP') || ''}), signal:AbortSignal.timeout(10000)
+      });
+      if (!res.ok) return fail('验证服务暂时不可用，请稍后再试。',503);
+      v = await res.json();
+    } catch { return fail('验证服务暂时不可用，请稍后再试。',503); }
     if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return fail('验证失败，请重试。',403);
   }
   const slot = await quota.reserve(client);

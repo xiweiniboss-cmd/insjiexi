@@ -8,7 +8,7 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 
 [线上站点](https://insjiexi.xiweiniboss.workers.dev/) 使用 Cloudflare Workers Builds。推送到 main 后，Cloudflare 在仓库根目录运行 `npm test`，通过后执行 `npx wrangler deploy`。GitHub Actions 单独做测试和试构建，无需部署密钥。
 
-部署令牌由 Cloudflare Workers Builds 管理。轮换时，在 Cloudflare 控制台更新构建配置。解析密钥 `REDFOX_API_KEY` 通过 Worker 的「变量和机密」配置，重新部署沿用已有密钥。可选的人机验证需同时设置 `TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`，并在 Turnstile 中允许实际站点域名。
+部署令牌由 Cloudflare Workers Builds 管理。轮换时，在 Cloudflare 控制台更新构建配置。解析密钥 `REDFOX_API_KEY` 通过 Worker 的「变量和机密」配置，重新部署沿用已有密钥。人机验证为必填：需同时设置 `TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`，没配齐时暂停解析（fail-closed），并在 Turnstile 中允许实际站点域名。
 
 用 Node.js 24 执行 `npm ci`、`npm test`、`npm run build`。本地调试运行 `npm run dev`，可在未跟踪的 .dev.vars 中配置 REDFOX_API_KEY。没有密钥时页面提示服务未配置。自动化测试模拟上游，不消耗解析额度。
 
