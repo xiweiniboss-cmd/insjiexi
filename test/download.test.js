@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareFile} from '../public/download.js';
+
+const mp4 = new Uint8Array(4096);
+mp4.set(Buffer.from('ftypisom'),4);
+const video = (data = mp4, headers = {}, status = 200) => new Response(data, {status,headers:{
+  'Content-Type':'video/mp4','Content-Length':String(data.length), ...headers
+}});
+const prepare = (progress=()=>{}) => prepareFile('/api/file/test',true,new AbortController().signal,progress);
+
+test('build a named, byte-identical file for mobile sharing',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>video());
+  const progress = [];
+  const {file} = await prepare((received,total)=>progress.push([received,total]));
+  assert.equal(file.type,'video/mp4');
+  assert.match(file.name,/\.mp4$/);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()),mp4);
+  assert.deepEqual(progress.at(-1),[4096,4096]);
+});
+
+test('use range metadata when full response omits Content-Length',async t=>{
+  t.mock.method(globalThis,'fetch',async (href,opts)=>{
+    if(opts.headers?.Range === 'bytes=0-0') return video(mp4.slice(0,1),{'Content-Range':'bytes 0-0/4096'},206);
+    return new Response(mp4,{headers:{'Content-Type':'video/mp4'}});
+  });
+  assert.equal((await prepare()).file.size,4096);
+});
+
+test('large files and unknown sizes use same-origin native downloads',async t=>{
+  let large = true;
+  t.mock.method(globalThis,'fetch',async ()=>large ?
+    video(mp4,{'Content-Length':String(100*1024*1024+1)}) :
+    new Response(mp4,{headers:{'Content-Type':'video/mp4'}}));
+  for (large of [true,false]) {
+    const result = await prepare();
+    assert.equal(result.href,'/api/file/test?save');
+    assert.equal(result.file,undefined);
+  }
+});
+
+test('never save expired links, web pages, empty, partial or truncated video',async t=>{
+  let response;
+  t.mock.method(globalThis,'fetch',async()=>response);
+  for (response of [new Response('expired',{status:410}), new Response('<html>'),
+    video(new Uint8Array()),video(mp4,{'Content-Length':'5000'}),video(mp4,{},206),
+    video('<html>'.repeat(500)),video(mp4,{'Content-Range':'bytes 0-4095/8192'})]) {
+    await assert.rejects(prepare(),/expired|invalid|incomplete/);
+  }
+});

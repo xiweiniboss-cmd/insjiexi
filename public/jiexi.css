@@ -894,7 +894,9 @@ body { background-color: var(--jx-paper); background-image: radial-gradient(elli
 #result { width: min(100%,300px); text-align: center; margin: 14px auto 0; }
 #caption { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .pager { display:flex; justify-content:space-between; align-items:center; margin-top:12px; }
-#dlBtn { text-decoration:none; }
+#dlProgress { width:100%; height:8px; margin-top:12px; accent-color:var(--jx-primary); }
+#dlStatus:empty { display:none; }
+#manualDownload { display:inline-block; margin:10px 16px 0 0; color:var(--jx-accent-text); }
 #original { display:inline-block; margin-top:10px; color:var(--jx-accent-text); }
 @media (max-width: 420px) {
   .jx-copy h1 { font-size: min(10vw,40px); }

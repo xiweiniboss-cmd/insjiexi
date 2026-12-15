@@ -79,7 +79,10 @@
         <div class="pager" hidden>
           <button class="btn ghost" id="prev">上一项</button><span id="page"></span><button class="btn ghost" id="next">下一项</button>
         </div>
-        <a class="btn" id="dlBtn" target="_blank" rel="noopener noreferrer">下载</a>
+        <button class="btn" id="dlBtn" type="button">下载</button>
+        <progress id="dlProgress" aria-label="下载进度" hidden></progress>
+        <p class="hint" id="dlStatus" role="status"></p>
+        <a id="manualDownload" download hidden>用浏览器下载</a>
         <a id="original" target="_blank" rel="noopener noreferrer">打开原文件</a>
       </div>
     </aside>

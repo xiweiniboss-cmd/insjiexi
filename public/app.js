@@ -1,9 +1,11 @@
+import { downloadControls } from './download.js';
 import { verificationBox } from './verification.js';
 import { instagramLink } from './link.js';
 
 const byId = id => document.getElementById(id);
 const input = byId('urlInput');
 const parseButton = byId('parseBtn');
+const downloads = downloadControls(byId('dlBtn'), byId('dlProgress'), byId('dlStatus'), byId('manualDownload'));
 const preview = document.querySelector('.jx-still');
 const emptyPreview = [...preview.children];
 const pager = document.querySelector('.pager');
@@ -41,7 +43,7 @@ function clearPreview() {
   preview.replaceChildren(...emptyPreview);
   byId('result').hidden = true;
   byId('original').removeAttribute('href');
-  byId('dlBtn').removeAttribute('href');
+  downloads.clear();
   items = [];
   error('');
 }
@@ -69,8 +71,7 @@ function show(index) {
   byId('page').textContent = (index + 1) + ' / ' + items.length;
   byId('prev').disabled = index === 0;
   byId('next').disabled = index === items.length - 1;
-  byId('dlBtn').href = path + '?save';
-  byId('dlBtn').textContent = '下载' + label;
+  downloads.select(path, label, item.type === 'video');
   byId('original').href = item.url;
 }
 
