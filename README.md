@@ -16,7 +16,9 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 
 [RedFox Instagram 文档](https://redfox.hk/apis/Instagram) 中，Reels 和 TV 使用 POST /story/api/parseWork/videoDownload/instagram，参数为 url。普通帖子使用 POST /story/api/ins/postDetail，参数为 codeOrUrl。一次提交最多调用一个接口，先去掉链接的跟踪参数。可下载内容取决于上游实际返回，无法保证轮播完整性。预览和下载仅转发允许的 HTTPS 媒体，不跟随跳转。
 
-每个 IP（IPv6 按 /64）每天最多成功解析 30 次，两次提交至少相隔 60 秒。wrangler.toml 的 DAILY_SITE_LIMIT 默认限制全站每天 100 次上游请求，含失败请求。均按北京时间零点重置。没有 Turnstile 时仅靠限流保护额度。计数与临时媒体地址由独立的 SQLite Durable Object 管理，使用 IP 摘要作为计数键。下载凭据有效 30 分钟，上游地址可能提前过期。请勿分享临时链接。
+每个 IP（IPv6 按 /64）每天最多成功解析 30 次，两次提交至少相隔 60 秒。wrangler.toml 的 DAILY_SITE_LIMIT 默认限制全站每天 100 次上游请求，含失败请求。均按北京时间零点重置。计数与临时媒体地址由独立的 SQLite Durable Object 管理，使用 IP 摘要作为计数键。下载凭据有效 30 分钟，上游地址可能提前过期。请勿分享临时链接。
+
+解析获准后会临时占用一个用户成功名额，页面剩余次数已扣除在途预留。解析失败会释放该名额，保留提交时间和全站请求计数。若回写结果未知，未结算的预留在当天继续占位。次日使用新额度，60 秒提交间隔仍从上次准入算起。前一日的成功回写不会扣减新日额度。升级时自动创建预留表，沿用已有计数。
 
 页面沿用同系列站点排版并调整预览和下载交互。原排版参考 [unslop](https://heydamir.design/unslop)（Damir Sokolovsky，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。字体许可见 public/fonts。
 

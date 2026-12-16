@@ -16,37 +16,61 @@ export class Quota extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS counters(id TEXT PRIMARY KEY, d INTEGER, n INTEGER, last INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS holds(token TEXT PRIMARY KEY, ip TEXT NOT NULL, d INTEGER NOT NULL)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS holds_day_ip ON holds(d,ip)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, url TEXT, expires INTEGER)');
   }
   count(id, d) {
     const row = this.sql.exec('SELECT * FROM counters WHERE id=?', id).toArray()[0];
     return { n: row?.d === d ? row.n : 0, last: row?.last || 0 };
   }
+  pending(ip, d) {
+    return this.sql.exec('SELECT COUNT(*) AS n FROM holds WHERE d=? AND ip=?',d,ip).one().n;
+  }
   status(ip) {
-    return {remaining: limit - this.count(ip, day(Date.now())).n, total: this.count('total', 0).n};
+    const d = day(Date.now());
+    // 旧库可能已有超额记录，保留原始计数。
+    const available = limit - this.count(ip,d).n - this.pending(ip,d);
+    return {remaining: Math.max(0,available), total: this.count('total', 0).n};
   }
   reserve(ip) {
-    const now = Date.now(), d = day(now);
-    const site = this.count('site', d), user = this.count(ip, d);
-    const cap = Number(this.env.DAILY_SITE_LIMIT);
-    if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
-    if (user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
-    const wait = Math.ceil((user.last + 60000 - now)/1000);
-    if (wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
-    this.sql.exec('INSERT OR REPLACE INTO counters VALUES(?,?,?,?),(?,?,?,?)',
-      'site',d,site.n+1,now,ip,d,user.n,now);
-    this.sql.exec("DELETE FROM counters WHERE id!='total' AND d<?", d-1);
-    this.sql.exec('DELETE FROM files WHERE expires <= ?',now);
-    return {d};
+    return this.ctx.storage.transactionSync(() => {
+      const now = Date.now(), d = day(now);
+      const site = this.count('site', d), user = this.count(ip, d);
+      const cap = Number(this.env.DAILY_SITE_LIMIT);
+      if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
+      if (user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
+      const wait = Math.ceil((user.last + 60000 - now)/1000);
+      if (wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
+      if (user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
+      const token = crypto.randomUUID();
+      this.sql.exec('INSERT INTO holds VALUES(?,?,?)',token,ip,d);
+      this.sql.exec('INSERT OR REPLACE INTO counters VALUES(?,?,?,?),(?,?,?,?)',
+        'site',d,site.n+1,now,ip,d,user.n,now);
+      // 保留昨日预留以接收跨日结果。未知结果不在当日按超时释放。
+      this.sql.exec('DELETE FROM holds WHERE d<?',d-1);
+      this.sql.exec("DELETE FROM counters WHERE id!='total' AND d<?", d-1);
+      this.sql.exec('DELETE FROM files WHERE expires <= ?',now);
+      return {token};
+    });
   }
-  async success(ip, d, items) {
-    this.sql.exec("UPDATE counters SET n=n+1 WHERE id=? AND d=?",ip,d);
-    this.sql.exec("INSERT OR REPLACE INTO counters VALUES('total',0,?,0)",this.count('total',0).n+1);
+  release(ip, token) {
+    this.sql.exec('DELETE FROM holds WHERE token=? AND ip=?',token,ip);
+  }
+  async success(ip, token, items) {
     const expires = Date.now()+1800000;
-    for (const item of items) {
-      item.id = crypto.randomUUID();
-      this.sql.exec('INSERT INTO files VALUES(?,?,?)',item.id,item.url,expires);
-    }
+    this.ctx.storage.transactionSync(() => {
+      const hold = this.sql.exec('DELETE FROM holds WHERE token=? AND ip=? AND d>=? RETURNING d',
+        token,ip,day(Date.now())-1).toArray()[0];
+      if (!hold) throw new Error('Invalid or settled reservation');
+      // 新日已有准入时，旧日回写只增加累计成功数。
+      this.sql.exec("UPDATE counters SET n=n+1 WHERE id=? AND d=?",ip,hold.d);
+      this.sql.exec("INSERT OR REPLACE INTO counters VALUES('total',0,?,0)",this.count('total',0).n+1);
+      for (const item of items) {
+        item.id = crypto.randomUUID();
+        this.sql.exec('INSERT INTO files VALUES(?,?,?)',item.id,item.url,expires);
+      }
+    });
     await this.ctx.storage.setAlarm(expires);
     return {items, ...this.status(ip)};
   }
@@ -148,9 +172,15 @@ async function handle(request, env) {
   }
   const slot = await quota.reserve(client);
   if (slot.error) return fail(slot.error,429);
-  const data = await parse(link,env.REDFOX_API_KEY);
+  let data;
+  try {
+    data = await parse(link,env.REDFOX_API_KEY);
+  } finally {
+    // 仅解析失败释放。success 的响应丢失时不能推断事务是否已经提交。
+    if (!data) await quota.release(client,slot.token);
+  }
   if (!data) return fail('没有可下载的媒体，请检查作品是否公开。',422);
-  return reply({title:data.title, ...await quota.success(client, slot.d, data.items)});
+  return reply({title:data.title, ...await quota.success(client,slot.token,data.items)});
 }
 export default {
   async fetch(request,env) {
