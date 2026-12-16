@@ -23,3 +23,7 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 ### 可露希尔桌宠与在线反馈
 
 `public/pet-chat.js` 和 `src/live-chat.js` 来自 allfeedback 的 shared 目录（aab64ad）。站点标识为 `ins`，与解析共用 Turnstile 配置。通过 PARSE_DB 访问已有对话表，通过 FEEDBACK_BUCKET 读取 pet/ 下的动图并存储聊天附件。无需初始化或重建共享库。
+
+### 显示皮肤
+
+页底可选择可露希尔（默认）、深色和浅色。选择保存在当前域名的 localStorage（jx-skin-v1）。背景采用《明日方舟》可露希尔精二立绘（画师 Liyu黎，[PRTS 资料页](https://prts.wiki/w/可露希尔)，[原图](https://media.prts.wiki/2/21/立绘_可露希尔_2.png)），转换为本地 WebP。美术权利归原权利人所有。像素字及字标字体的来源和许可见 public/fonts/FONT-NOTICE.md。
