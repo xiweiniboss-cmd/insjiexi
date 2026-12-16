@@ -18,3 +18,12 @@ class_name = "Quota"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+[[d1_databases]]
+binding = "PARSE_DB"
+database_name = "parse_log"
+database_id = "70f93ce3-4631-4987-ab6b-54188a73a134"
+
+[[r2_buckets]]
+binding = "FEEDBACK_BUCKET"
+bucket_name = "xhs-feedback-files"

@@ -42,3 +42,26 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   assert.equal(expired.status,410);
   assert.equal(expired.headers.get('content-disposition'),null);
 });
+
+test('Pet and chat use the shared bucket and public key independently of parsing',async t=>{
+  const mf = new Miniflare({
+    modules:true, modulesRules:[{type:'ESModule',include:['**/*.js']}], scriptPath:'src/worker.js', compatibilityDate:'2026-03-01',
+    r2Buckets:['FEEDBACK_BUCKET'], d1Databases:['PARSE_DB'],
+    bindings:{TURNSTILE_SITE_KEY:'public',TURNSTILE_SECRET_KEY:'private'},
+  });
+  t.after(()=>mf.dispose());
+  const get = path=>mf.dispatchFetch(origin + path);
+  const bucket = await mf.getR2Bucket('FEEDBACK_BUCKET');
+  for (const file of ['idle.webp','interact.webp','happy.webp']) {
+    await bucket.put('pet/'+file,file);
+    const res = await get('/api/pet/'+file+'?v=3');
+    assert.equal(res.headers.get('content-type'),'image/webp');
+    assert.equal(await res.text(),file);
+  }
+  assert.equal((await get('/api/pet/other.webp')).status,404);
+  assert.deepEqual(await (await get('/api/turnstile-key')).json(),{ok:true,siteKey:'public'});
+  const status = await (await get('/api/chat/status')).json();
+  assert.equal(status.ok,true);
+  assert.equal(status.humanRequired,true);
+  assert.equal((await get('/api/chat/unknown')).status,404);
+});

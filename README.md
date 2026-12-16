@@ -19,3 +19,7 @@ Cloudflare Worker 托管静态页面和解析接口。仅供保存自己或已�
 每个 IP（IPv6 按 /64）每天最多成功解析 30 次，两次提交至少相隔 60 秒。wrangler.toml 的 DAILY_SITE_LIMIT 默认限制全站每天 100 次上游请求，含失败请求。均按北京时间零点重置。没有 Turnstile 时仅靠限流保护额度。计数与临时媒体地址由独立的 SQLite Durable Object 管理，使用 IP 摘要作为计数键。下载凭据有效 30 分钟，上游地址可能提前过期。请勿分享临时链接。
 
 页面沿用同系列站点排版并调整预览和下载交互。原排版参考 [unslop](https://heydamir.design/unslop)（Damir Sokolovsky，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。字体许可见 public/fonts。
+
+### 可露希尔桌宠与在线反馈
+
+`public/pet-chat.js` 和 `src/live-chat.js` 来自 allfeedback 的 shared 目录（aab64ad）。站点标识为 `ins`，与解析共用 Turnstile 配置。通过 PARSE_DB 访问已有对话表，通过 FEEDBACK_BUCKET 读取 pet/ 下的动图并存储聊天附件。无需初始化或重建共享库。

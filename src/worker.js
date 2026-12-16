@@ -2,7 +2,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { instagramLink } from '../public/link.js';
 import { ipLimitKey } from './ip.js';
 import { parse, mediaURL } from './redfox.js';
+import { createLiveChat } from './live-chat.js';
 
+const chat = createLiveChat('ins');
 const day = t => Math.floor((t + 8*3600000) / 86400000);
 const limit = 30;
 const reply = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
@@ -98,6 +100,13 @@ async function readBody(request) {
 
 async function handle(request, env) {
   const u = new URL(request.url);
+  if (u.pathname === '/api/turnstile-key' && request.method === 'GET') {
+    const siteKey = env.TURNSTILE_SITE_KEY || '';
+    return reply({ok: !!siteKey && !!env.TURNSTILE_SECRET_KEY, siteKey});
+  }
+  if (u.pathname.startsWith('/api/chat/') || u.pathname.startsWith('/api/pet/')) {
+    return (await chat.handle(request, env)) ?? fail('请求无效。', 404);
+  }
   const quota = env.QUOTA.getByName('insjiexi');
   const ip = ipLimitKey(request.headers.get('CF-Connecting-IP') || 'local');
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
