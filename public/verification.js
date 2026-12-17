@@ -86,8 +86,9 @@ export function verificationBox(container, beginStatus, update) {
     try {
       const receive = beginStatus();
       const data = await fetchStatus().catch(() => null);
-      if (current !== generation) return;
+      // 额度响应有独立的版本检查，取消验证只丢弃组件和令牌回调。
       receive?.(data);
+      if (current !== generation) return;
       if (!data) throw new Error();
       if (data.ready !== true || !data.siteKey) {
         report('暂时无法解析', '服务尚未配置，请稍后重试。');

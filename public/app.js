@@ -40,15 +40,16 @@ byId('parseCount').parentElement.append(quotaNote);
 const dayMs = 86400000;
 const offset = 8 * 3600000;
 const beijingDay = (time = Date.now()) => Math.floor((time + offset) / dayMs);
-let quotaVersion = 0, quotaDay, midnightTimer;
+let quotaVersion = 0, snapshotDay, lastAttemptAt, midnightTimer;
+let settlementNote = '';
 
 function counts(data) {
   if (!Number.isSafeInteger(data?.remaining) || data.remaining < 0 || data.remaining > 30 ||
       !Number.isSafeInteger(data.total) || data.total < 0) return false;
   byId('quotaCount').textContent = data.remaining;
   byId('parseCount').textContent = data.total.toLocaleString('zh-CN');
-  quotaNote.textContent = '';
-  quotaDay = beijingDay();
+  quotaNote.textContent = settlementNote;
+  snapshotDay = beijingDay();
   quotaVersion++;
   return true;
 }
@@ -56,10 +57,11 @@ function counts(data) {
 // 在请求发出时排序。解析成功也会使所有较早的状态查询失效。
 function beginStatus() {
   const version = ++quotaVersion;
-  quotaDay = beijingDay();
+  lastAttemptAt = Date.now();
+  const day = beijingDay(lastAttemptAt);
   return data => {
-    if (version !== quotaVersion || quotaDay !== beijingDay()) return;
-    if (data?.ready !== true || !counts(data)) quotaNote.textContent = '（额度可能未同步）';
+    if (version !== quotaVersion || day !== beijingDay()) return;
+    if (data?.ready !== true || !counts(data)) quotaNote.textContent = '（额度可能未同步）' + settlementNote;
   };
 }
 function refreshStatus() {
@@ -69,9 +71,11 @@ function refreshStatus() {
 function checkDay() {
   clearTimeout(midnightTimer);
   if (document.hidden) return;
-  // 在途解析结束时会返回最新额度或补查，无需并行查询。
-  if (quotaDay !== beijingDay() && !parsing) refreshStatus();
-  midnightTimer = setTimeout(checkDay, dayMs - (Date.now() + offset) % dayMs);
+  // 新日查询失败后允许下次恢复可见时重试，短时间内的重复事件只触发一次。
+  const now = Date.now(), today = beijingDay(now);
+  const recent = beijingDay(lastAttemptAt) === today && now - lastAttemptAt < 30000;
+  if (snapshotDay !== today && !parsing && !recent) refreshStatus();
+  midnightTimer = setTimeout(checkDay, dayMs - (now + offset) % dayMs);
 }
 
 function clearPreview() {
@@ -154,18 +158,17 @@ parseButton.onclick = () => {
 async function submit(link, token) {
   busy(true);
   const startedDay = beijingDay();
-  let synced = false;
+  let synced = false, received = false;
   try {
     const response = await fetch('/api/parse',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:link.url,token}), signal:AbortSignal.timeout(40000)
     });
     const data = await response.json();
+    received = true;
     if (!response.ok) return error(data?.error || '解析失败，请稍后重试。');
-    // 跨日时，零点前生成、零点后才送达的响应只能用于预览。
-    const sent = Date.parse(response.headers?.get('Date'));
-    const stale = startedDay !== beijingDay() && beijingDay(sent) < beijingDay();
-    synced = !stale && counts(data);
+    // HTTP Date 不能证明额度的结算日期。跨日只用解析结果，另查今日额度。
+    synced = startedDay === beijingDay() && counts(data);
     items = data.items;
     byId('caption').textContent = data.title;
     show(0);
@@ -173,6 +176,11 @@ async function submit(link, token) {
       document.querySelector('.jx-moment').scrollIntoView({block:'start'});
     }
   } catch {
+    // 状态接口只有汇总快照，无法确认丢失响应的这次解析是否已结算。
+    if (!received) {
+      settlementNote = '（此前解析结算未确认，次数仅为快照）';
+      quotaNote.textContent = settlementNote;
+    }
     error('连接超时或网络异常，请稍后重试。');
   } finally {
     busy(false);
