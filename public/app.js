@@ -158,14 +158,15 @@ parseButton.onclick = () => {
 async function submit(link, token) {
   busy(true);
   const startedDay = beijingDay();
-  let synced = false, received = false;
+  let synced = false, settlementUnknown = true;
   try {
     const response = await fetch('/api/parse',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:link.url,token}), signal:AbortSignal.timeout(40000)
     });
     const data = await response.json();
-    received = true;
+    // 5xx 即使带有完整的 JSON，也无法确认解析是否已结算。
+    settlementUnknown = response.status >= 500;
     if (!response.ok) return error(data?.error || '解析失败，请稍后重试。');
     // HTTP Date 不能证明额度的结算日期。跨日只用解析结果，另查今日额度。
     synced = startedDay === beijingDay() && counts(data);
@@ -176,13 +177,12 @@ async function submit(link, token) {
       document.querySelector('.jx-moment').scrollIntoView({block:'start'});
     }
   } catch {
-    // 状态接口只有汇总快照，无法确认丢失响应的这次解析是否已结算。
-    if (!received) {
+    error('连接超时或网络异常，请稍后重试。');
+  } finally {
+    if (settlementUnknown) {
       settlementNote = '（此前解析结算未确认，次数仅为快照）';
       quotaNote.textContent = settlementNote;
     }
-    error('连接超时或网络异常，请稍后重试。');
-  } finally {
     busy(false);
     if (!synced) refreshStatus();
   }

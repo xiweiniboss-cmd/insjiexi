@@ -72,6 +72,21 @@ async function page(t, time = '12:00:00') {
 const parseRequests = ['GET /api/status','GET /api/status','POST /api/parse'];
 const refreshed = [...parseRequests,'GET /api/status'];
 
+for (const [code, uncertain] of [[502,true],[504,true],[422,false],[429,false]]) {
+  test('JSON HTTP '+code+' preserves the error and refreshes quota once', async t => {
+    const p = await page(t);
+    const error = '原始错误 '+code;
+    await p.submit(Response.json({error},{status:code}),status(0,100));
+    assert.deepEqual(p.counts(),['0','100']);
+    assert.equal(p.get('errorMsg').textContent,error);
+    if (uncertain) assert.match(p.note(),/结算.*未确认/);
+    else assert.equal(p.note(),'');
+    await p.tick(120000);
+    assert.deepEqual(p.requests,refreshed);
+    assert.equal(p.widgets.length,1);
+  });
+}
+
 for (const outcome of ['release','success']) {
   test('timeout snapshot does not confirm delayed '+outcome, async t => {
     const p = await page(t);
