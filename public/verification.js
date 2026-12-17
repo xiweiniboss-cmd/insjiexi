@@ -23,7 +23,13 @@ function loadTurnstile() {
   return loading;
 }
 
-export function verificationBox(container, counts, update) {
+export async function fetchStatus() {
+  const res = await fetch('/api/status', {signal:AbortSignal.timeout(12000)});
+  if (!res.ok) throw new Error();
+  return res.json();
+}
+
+export function verificationBox(container, beginStatus, update) {
   let api, widget, sitekey, size, timer;
   let generation = 0;
   const report = (label, message = '', token = '') => {
@@ -78,12 +84,12 @@ export function verificationBox(container, counts, update) {
     const current = generation;
     report('正在加载验证…');
     try {
-      const res = await fetch('/api/status', {signal:AbortSignal.timeout(12000)});
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+      const receive = beginStatus();
+      const data = await fetchStatus().catch(() => null);
       if (current !== generation) return;
-      counts(data);
-      if (!data.ready || !data.siteKey) {
+      receive?.(data);
+      if (!data) throw new Error();
+      if (data.ready !== true || !data.siteKey) {
         report('暂时无法解析', '服务尚未配置，请稍后重试。');
         return;
       }

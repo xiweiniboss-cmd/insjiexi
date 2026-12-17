@@ -1,5 +1,5 @@
 import { downloadControls } from './download.js';
-import { verificationBox } from './verification.js';
+import { fetchStatus, verificationBox } from './verification.js';
 import { instagramLink } from './link.js';
 
 const byId = id => document.getElementById(id);
@@ -12,7 +12,7 @@ const pager = document.querySelector('.pager');
 const error = message => { byId('errorMsg').textContent = message; };
 let items = [], position = 0, parsing = false;
 let pendingLink = null;
-const box = verificationBox(byId('tsParseWidget'), counts, state => {
+const box = verificationBox(byId('tsParseWidget'), beginStatus, state => {
   if (!pendingLink) return;
   byId('verificationHelp').hidden = !state.message;
   byId('verificationMessage').textContent = state.message;
@@ -34,10 +34,46 @@ byId('retryVerification').onclick = () => {
   if (pendingLink) box.start();
 };
 
+const quotaNote = document.createElement('span');
+quotaNote.setAttribute('role', 'status');
+byId('parseCount').parentElement.append(quotaNote);
+const dayMs = 86400000;
+const offset = 8 * 3600000;
+const beijingDay = (time = Date.now()) => Math.floor((time + offset) / dayMs);
+let quotaVersion = 0, quotaDay, midnightTimer;
+
 function counts(data) {
+  if (!Number.isSafeInteger(data?.remaining) || data.remaining < 0 || data.remaining > 30 ||
+      !Number.isSafeInteger(data.total) || data.total < 0) return false;
   byId('quotaCount').textContent = data.remaining;
   byId('parseCount').textContent = data.total.toLocaleString('zh-CN');
+  quotaNote.textContent = '';
+  quotaDay = beijingDay();
+  quotaVersion++;
+  return true;
 }
+
+// 在请求发出时排序。解析成功也会使所有较早的状态查询失效。
+function beginStatus() {
+  const version = ++quotaVersion;
+  quotaDay = beijingDay();
+  return data => {
+    if (version !== quotaVersion || quotaDay !== beijingDay()) return;
+    if (data?.ready !== true || !counts(data)) quotaNote.textContent = '（额度可能未同步）';
+  };
+}
+function refreshStatus() {
+  const receive = beginStatus();
+  fetchStatus().then(receive, () => receive(null));
+}
+function checkDay() {
+  clearTimeout(midnightTimer);
+  if (document.hidden) return;
+  // 在途解析结束时会返回最新额度或补查，无需并行查询。
+  if (quotaDay !== beijingDay() && !parsing) refreshStatus();
+  midnightTimer = setTimeout(checkDay, dayMs - (Date.now() + offset) % dayMs);
+}
+
 function clearPreview() {
   if (pendingLink) cancelVerification();
   preview.replaceChildren(...emptyPreview);
@@ -117,14 +153,19 @@ parseButton.onclick = () => {
 
 async function submit(link, token) {
   busy(true);
+  const startedDay = beijingDay();
+  let synced = false;
   try {
     const response = await fetch('/api/parse',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:link.url,token}), signal:AbortSignal.timeout(40000)
     });
     const data = await response.json();
-    if (!response.ok) return error(data.error || '解析失败，请稍后重试。');
-    counts(data);
+    if (!response.ok) return error(data?.error || '解析失败，请稍后重试。');
+    // 跨日时，零点前生成、零点后才送达的响应只能用于预览。
+    const sent = Date.parse(response.headers?.get('Date'));
+    const stale = startedDay !== beijingDay() && beijingDay(sent) < beijingDay();
+    synced = !stale && counts(data);
     items = data.items;
     byId('caption').textContent = data.title;
     show(0);
@@ -135,6 +176,7 @@ async function submit(link, token) {
     error('连接超时或网络异常，请稍后重试。');
   } finally {
     busy(false);
+    if (!synced) refreshStatus();
   }
 }
 
@@ -142,7 +184,6 @@ const prefill = new URLSearchParams(location.hash.slice(1)).get('url');
 if (prefill && instagramLink(prefill)) input.value = prefill.slice(0,input.maxLength);
 // The initial quota lookup never contacts Turnstile or starts a parse.
 parseButton.disabled = false;
-fetch('/api/status', {signal:AbortSignal.timeout(12000)})
-  .then(res => res.json())
-  .then(data => { if (byId('quotaCount').textContent === '-' && data.ready) counts(data); })
-  .catch(() => {}); // The first click retries the lookup.
+refreshStatus();
+document.addEventListener('visibilitychange', checkDay);
+checkDay();
