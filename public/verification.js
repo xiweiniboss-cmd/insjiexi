@@ -66,7 +66,7 @@ export function verificationBox(container, beginStatus, update) {
     wait();
     try {
       widget = api.render(container, {
-        sitekey, action:'parse', language:'zh-cn', theme:window.document?.documentElement.dataset.skin === 'paper' ? 'light' : 'dark', size,
+        sitekey, action:'parse', language:'zh-cn', theme:['paper','rossi'].includes(window.document?.documentElement.dataset.skin) ? 'light' : 'dark', size,
         retry:'never', 'refresh-expired':'manual', 'refresh-timeout':'manual',
         callback:active(token => queueMicrotask(active(() => report('正在解析…', '', token)))),
         'before-interactive-callback':wait,
