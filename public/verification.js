@@ -1,5 +1,5 @@
 let loading;
-function loadTurnstile() {
+export function loadTurnstile() {
   if (window.turnstile?.render) return Promise.resolve(window.turnstile);
   if (loading) return loading;
   loading = new Promise((resolve, reject) => {

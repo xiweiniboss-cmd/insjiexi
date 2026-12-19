@@ -27,16 +27,33 @@ test('use range metadata when full response omits Content-Length',async t=>{
   assert.equal((await prepare()).file.size,4096);
 });
 
-test('large files and unknown sizes use same-origin native downloads',async t=>{
-  let large = true;
-  t.mock.method(globalThis,'fetch',async ()=>large ?
-    video(mp4,{'Content-Length':String(100*1024*1024+1)}) :
-    new Response(mp4,{headers:{'Content-Type':'video/mp4'}}));
-  for (large of [true,false]) {
-    const result = await prepare();
-    assert.equal(result.href,'/api/file/test?save');
-    assert.equal(result.file,undefined);
-  }
+test('large files use same-origin native downloads',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>video(mp4,{'Content-Length':String(100*1024*1024+1)}));
+  const result = await prepare();
+  assert.equal(result.href,'/api/file/test?save');
+  assert.equal(result.file,undefined);
+});
+
+test('unknown size streams actual bytes for the save sheet',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>new Response(mp4,{headers:{'Content-Type':'video/mp4'}}));
+  const updates = [];
+  const result = await prepare((n,total)=>updates.push([n,total]));
+  assert.deepEqual(updates.at(-1),[4096,0]);
+  assert.equal(result.total,4096);
+  assert.deepEqual(new Uint8Array(await result.file.arrayBuffer()),mp4);
+});
+
+test('stop an unknown length stream when it exceeds the buffer limit',async t=>{
+  const chunk = new Uint8Array(1024*1024);
+  let cancelled = false;
+  t.mock.method(globalThis,'fetch',async (_,init)=>init.headers?.Range ?
+    new Response(null,{status:416}) : new Response(new ReadableStream({
+      pull(c){ c.enqueue(chunk); }, cancel(){ cancelled=true; }
+    }), {headers:{'Content-Type':'video/mp4'}}));
+  const result = await prepare();
+  assert.equal(result.href,'/api/file/test?save');
+  assert.equal(result.file,undefined);
+  assert.ok(cancelled);
 });
 
 test('never save expired links, web pages, empty, partial or truncated video',async t=>{

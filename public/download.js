@@ -35,30 +35,38 @@ export async function prepareFile(path, video, signal, progress) {
       if (signal.aborted) throw error;
     }
   }
-  if (!Number.isSafeInteger(total) || !total || total > MAX_BUFFER) {
+  if (!Number.isSafeInteger(total) || total < 0 || (!video && !total) || total > MAX_BUFFER) {
     res.body.cancel().catch(()=>{});
     return {href, filename, total};
   }
   const chunks = [];
   const reader = res.body.getReader();
-  let received = 0;
+  let received = 0, nextPaint = 0;
   progress(0,total);
   try {
     while (true) {
       const {value,done} = await reader.read();
       if (done) break;
       received += value.byteLength;
-      if (received > total) {
+      if (!total && received > MAX_BUFFER) {
+        reader.cancel().catch(()=>{});
+        return {href,filename,total};
+      }
+      if (total && received > total) {
         reader.cancel().catch(()=>{});
         throw new Error('invalid');
       }
       chunks.push(value);
-      progress(received,total);
+      if (received === total || Date.now() >= nextPaint) {
+        nextPaint = Date.now() + 80;
+        progress(received,total);
+      }
     }
   } finally {
     reader.releaseLock();
   }
-  if (received !== total) throw new Error('incomplete');
+  if (total && received !== total) throw new Error('incomplete');
+  total = received;
   const file = new File(chunks, filename, {type});
   const start = await file.slice(0,64).text();
   if (/^\s*[<{\[]/.test(start) || (video && file.size < 1024)) throw new Error('invalid');
@@ -87,6 +95,10 @@ export function downloadControls(button, bar, status, manual) {
   }
   async function save(job, fromTap) {
     const {file,total} = job.ready;
+    if (job.video && !fromTap && window.JxVideoSave?.present(file)) {
+      status.textContent = '视频下载完成。可再次点击保存，无需重新下载。';
+      return;
+    }
     if (canShare(file)) {
       const action = job.video ? '存储视频' : '存储图像';
       status.textContent = '请在系统菜单中选择「' + action + '」或「存储到文件」。';
@@ -125,10 +137,15 @@ export function downloadControls(button, bar, status, manual) {
           if (current !== job) return;
           armTimeout();
           bar.hidden = false;
-          bar.max = total;
-          bar.value = n;
-          status.textContent = '下载中 ' + Math.floor(n*100/total) + '%（' +
-            formatBytes(n) + ' / ' + formatBytes(total) + '）';
+          if (total) {
+            bar.max = total;
+            bar.value = n;
+            status.textContent = '下载中 ' + Math.min(99, Math.floor(n*100/total)) + '%（' +
+              formatBytes(n) + ' / ' + formatBytes(total) + '）';
+          } else {
+            bar.removeAttribute('value');
+            status.textContent = '下载中，已接收 ' + formatBytes(n);
+          }
         });
         clearTimeout(timer);
         if (current !== job) return;

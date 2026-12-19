@@ -1,9 +1,12 @@
-import { downloadControls } from './download.js';
-import { fetchStatus, verificationBox } from './verification.js';
+import { downloadControls } from './download.js?v=save1';
+import { fetchStatus, verificationBox, loadTurnstile } from './verification.js';
 import { instagramLink } from './link.js';
 
 const byId = id => document.getElementById(id);
 const input = byId('urlInput');
+function warmVerification() { loadTurnstile().catch(() => {}); }
+input.addEventListener('focus', warmVerification, {once:true});
+byId('pasteBtn').addEventListener('pointerdown', warmVerification, {once:true});
 const parseButton = byId('parseBtn');
 const downloads = downloadControls(byId('dlBtn'), byId('dlProgress'), byId('dlStatus'), byId('manualDownload'));
 const preview = document.querySelector('.jx-still');
@@ -96,7 +99,7 @@ function show(index) {
   if (item.type === 'video') {
     media.playsInline = true;
     media.controls = true;
-    media.preload = 'metadata';
+    media.preload = 'none';
     const cover = items.find(i => i.type === 'cover');
     if (cover) media.poster = '/api/file/' + cover.id;
   } else media.alt = label + '预览';

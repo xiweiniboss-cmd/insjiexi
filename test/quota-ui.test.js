@@ -17,6 +17,7 @@ async function page(t, time = '12:00:00') {
     return controller.signal;
   });
   const element = () => ({
+    addEventListener(name, fn) { this["on" + name] = fn; },
     children:[], textContent:'', classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
     replaceChildren(...children) { this.children = children; }, click() { this.clicked = true; }
   });
@@ -196,4 +197,13 @@ test('same-day success uses its own valid counts with no extra lookup', async t 
   assert.deepEqual(p.counts(),['0','101']);
   assert.equal(p.note(),'');
   assert.deepEqual(p.requests,parseRequests);
+});
+
+test('warming verification never renders a widget or submits a link', async t => {
+  const p = await page(t);
+  p.get('urlInput').onfocus();
+  p.get('pasteBtn').onpointerdown();
+  await flush();
+  assert.deepEqual(p.requests,['GET /api/status']);
+  assert.equal(p.widgets.length,0);
 });
