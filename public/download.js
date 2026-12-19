@@ -32,7 +32,10 @@ export async function prepareFile(path, video, signal, progress) {
       }
       probe.body?.cancel().catch(()=>{});
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (signal.aborted) {
+        res.body.cancel().catch(()=>{});
+        throw error;
+      }
     }
   }
   if (!Number.isSafeInteger(total) || total < 0 || (!video && !total) || total > MAX_BUFFER) {
@@ -42,10 +45,14 @@ export async function prepareFile(path, video, signal, progress) {
   const chunks = [];
   const reader = res.body.getReader();
   let received = 0, nextPaint = 0;
-  progress(0,total);
+  const cancel = () => reader.cancel().catch(()=>{});
+  signal.addEventListener('abort',cancel,{once:true});
   try {
+    if (signal.aborted) { cancel(); throw new Error('cancelled'); }
+    progress(0,total);
     while (true) {
       const {value,done} = await reader.read();
+      if (signal.aborted) throw new Error('cancelled');
       if (done) break;
       received += value.byteLength;
       if (!total && received > MAX_BUFFER) {
@@ -63,6 +70,7 @@ export async function prepareFile(path, video, signal, progress) {
       }
     }
   } finally {
+    signal.removeEventListener('abort',cancel);
     reader.releaseLock();
   }
   if (total && received !== total) throw new Error('incomplete');
@@ -83,6 +91,8 @@ function canShare(file) {
 export function downloadControls(button, bar, status, manual) {
   let current;
   function clear() {
+    window.JxVideoSave?.reset?.();
+    clearTimeout(current?.timer);
     current?.controller?.abort();
     const oldURL = current?.objectURL;
     // Safari 在点击后仍可能读取对象 URL，切换预览时不要立即撤销。
@@ -95,7 +105,9 @@ export function downloadControls(button, bar, status, manual) {
   }
   async function save(job, fromTap) {
     const {file,total} = job.ready;
-    if (job.video && !fromTap && window.JxVideoSave?.present(file)) {
+    if (job.video && !fromTap && window.JxVideoSave?.present(file, () => {
+      if (current === job) select(job.path, job.label, job.video);
+    })) {
       status.textContent = '视频下载完成。可再次点击保存，无需重新下载。';
       return;
     }
@@ -122,10 +134,9 @@ export function downloadControls(button, bar, status, manual) {
     const job = current;
     if (!job || button.disabled) return;
     button.disabled = true;
-    let timer;
     const armTimeout = () => {
-      clearTimeout(timer);
-      timer = setTimeout(()=>job.controller.abort(),30000);
+      clearTimeout(job.timer);
+      job.timer = setTimeout(()=>job.controller.abort(),30000);
     };
     try {
       const fromTap = !!job.ready;
@@ -139,7 +150,7 @@ export function downloadControls(button, bar, status, manual) {
           bar.hidden = false;
           if (total) {
             bar.max = total;
-            bar.value = n;
+            bar.value = Math.min(n, total * 0.99);
             status.textContent = '下载中 ' + Math.min(99, Math.floor(n*100/total)) + '%（' +
               formatBytes(n) + ' / ' + formatBytes(total) + '）';
           } else {
@@ -147,8 +158,10 @@ export function downloadControls(button, bar, status, manual) {
             status.textContent = '下载中，已接收 ' + formatBytes(n);
           }
         });
-        clearTimeout(timer);
+        clearTimeout(job.timer);
         if (current !== job) return;
+        if (job.controller.signal.aborted) throw new Error('timeout');
+        job.controller = null;
         job.ready = ready;
         if (ready.file) job.objectURL = URL.createObjectURL(ready.file);
         manual.href = job.objectURL || ready.href;
@@ -165,8 +178,8 @@ export function downloadControls(button, bar, status, manual) {
       status.textContent = e.message === 'expired' ? '链接已过期，请重新解析。' :
         '下载未完成，请重试或打开原文件保存。';
     } finally {
-      clearTimeout(timer);
-      if (current === job) button.disabled = false;
+      clearTimeout(job.timer);
+      if (current === job) { job.controller?.abort(); job.controller = null; button.disabled = false; }
     }
   };
   function select(path,label,video) {
@@ -174,5 +187,8 @@ export function downloadControls(button, bar, status, manual) {
     current = {path,label,video};
     button.textContent = '下载' + label;
   }
+  window.addEventListener?.('pagehide', () => {
+    if (current) select(current.path, current.label, current.video);
+  });
   return {clear,select};
 }
