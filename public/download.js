@@ -131,6 +131,7 @@ export function downloadControls(button, bar, status, manual) {
       status.textContent = '请在系统菜单中选择「' + action + '」或「存储到文件」。';
       try {
         await navigator.share({files:[file],title:file.name});
+        if (job.video) globalThis.JxVideoSave?.report?.('share');
         if (current === job) status.textContent = '已打开系统分享。也可以选择下方的浏览器下载。';
         return;
       } catch (e) {
@@ -145,6 +146,9 @@ export function downloadControls(button, bar, status, manual) {
     status.textContent = '已请求浏览器下载' + (total ? '（' + formatBytes(total) + '）' : '') +
       '，请查看下载列表。未开始时可点下方链接重试。';
   }
+  manual.onclick = () => {
+    if (current?.video && current.ready?.file) globalThis.JxVideoSave?.report?.('save');
+  };
   button.onclick = async () => {
     const job = current;
     if (!job || button.disabled) return;
