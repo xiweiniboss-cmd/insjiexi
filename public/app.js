@@ -163,7 +163,7 @@ async function submit(link, token) {
   const startedDay = beijingDay();
   let synced = false, settlementUnknown = true;
   try {
-    const response = await fetch('/api/parse',{
+    const response = await (globalThis.JxParseFetch || fetch)('/api/parse',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:link.url,token}), signal:AbortSignal.timeout(40000)
     });
@@ -172,7 +172,7 @@ async function submit(link, token) {
     settlementUnknown = response.status >= 500;
     if (!response.ok) return error(data?.error || '解析失败，请稍后重试。');
     // HTTP Date 不能证明额度的结算日期。跨日只用解析结果，另查今日额度。
-    synced = startedDay === beijingDay() && counts(data);
+    synced = !response.headers.get('X-Jx-Reuse') && startedDay === beijingDay() && counts(data);
     items = data.items;
     byId('caption').textContent = data.title;
     show(0);

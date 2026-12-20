@@ -1,3 +1,4 @@
+import { mediaDispatch } from './media-dispatch.js';
 import { DurableObject } from 'cloudflare:workers';
 import { instagramLink } from '../public/link.js';
 import { ipLimitKey } from './ip.js';
@@ -136,7 +137,7 @@ async function readBody(request) {
   try { return JSON.parse(text + decoder.decode()); } catch { return null; }
 }
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const u = new URL(request.url);
   if (u.pathname === '/api/turnstile-key' && request.method === 'GET') {
     const siteKey = env.TURNSTILE_SITE_KEY || '';
@@ -189,7 +190,13 @@ async function handle(request, env) {
   if (slot.error) return fail(slot.error,429);
   let data;
   try {
-    data = await parse(link,env.REDFOX_API_KEY);
+    const send = mediaDispatch(request,env,'ins','redfox',ctx);
+    data = await parse(link,env.REDFOX_API_KEY,send);
+  } catch (error) {
+    if (!error.protectedStatus) throw error;
+    const r = fail(error.message,error.protectedStatus);
+    r.headers.set('Retry-After',String(error.retry));
+    return r;
   } finally {
     // 仅解析失败释放。success 的响应丢失时不能推断事务是否已经提交。
     if (!data) await quota.release(client,slot.token);
@@ -198,8 +205,8 @@ async function handle(request, env) {
   return reply({title:data.title, ...await quota.success(client,slot.token,data.items)});
 }
 export default {
-  async fetch(request,env) {
-    try { return await handle(request,env); }
+  async fetch(request,env,ctx) {
+    try { return await handle(request,env,ctx); }
     catch { return fail('服务暂时不可用，请稍后再试。',502); }
   }
 };
