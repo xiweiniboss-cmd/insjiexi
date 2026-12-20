@@ -87,20 +87,34 @@ export class Quota extends DurableObject {
 async function download(request, target, save) {
   const url = mediaURL(target);
   if (!url) return fail('下载链接已过期，请重新解析。',410);
-  const headers = {};
+  const headers = {'Accept-Encoding':'identity'};
   const range = request.headers.get('Range');
-  if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
-  const res = await fetch(url,{headers,redirect:'manual'});
+  if (range && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)) headers.Range = range;
+  const ifRange = request.headers.get('If-Range');
+  if (headers.Range && ifRange && ifRange.length <= 512) headers['If-Range'] = ifRange;
+  const res = await fetch(url,{headers,redirect:'manual',signal:request.signal});
+  if (res.status === 416) {
+    await res.body?.cancel().catch(()=>{});
+    const denied = new Headers({'Cache-Control':'no-store'});
+    if (res.headers.has('content-range')) denied.set('Content-Range',res.headers.get('content-range'));
+    return new Response(null,{status:416,headers:denied});
+  }
   const type = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const ext = new Map([['image/jpeg','jpg'],['image/webp','webp'],['image/png','png'],
     ['image/avif','avif'],['video/mp4','mp4'],['video/webm','webm'],['video/quicktime','mov']]).get(type);
-  if (![200,206].includes(res.status) || !ext) return fail('下载失败，请打开原文件保存。',502);
+  if (![200,206].includes(res.status) || !ext) {
+    await res.body?.cancel().catch(()=>{});
+    return fail('下载失败，请打开原文件保存。',502);
+  }
   const out = new Headers({'Content-Type':type,'X-Content-Type-Options':'nosniff',
     'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'});
-  for (const name of ['content-length','content-range','accept-ranges']) {
+  for (const name of ['content-length','content-range','accept-ranges','etag','last-modified']) {
     if (res.headers.has(name)) out.set(name,res.headers.get(name));
   }
   if (save) out.set('Content-Disposition','attachment; filename="ins-'+Date.now()+'.'+ext+'"');
+  if ((res.headers.get('content-encoding') || 'identity').toLowerCase() !== 'identity') {
+    for (const key of ['etag','last-modified','content-length','accept-ranges']) out.delete(key);
+  }
   return new Response(res.body,{status:res.status,headers:out});
 }
 
@@ -144,6 +158,7 @@ async function handle(request, env) {
   }
   if (/^\/api\/file\/[a-f0-9-]{36}$/.test(u.pathname) && request.method === 'GET') {
     const response = await download(request, await quota.lookup(u.pathname.split('/').pop()),u.searchParams.has('save'));
+    if (response.status === 416) return response;
     if (!response.ok) return new Response((await response.json()).error, {status:response.status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
     return response;
   }

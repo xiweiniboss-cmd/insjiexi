@@ -63,3 +63,18 @@ test('Instagram cancels a stalled reader and permits a clean retry',async()=>{
   await button.click();
   assert.equal(p.boxes.length,1);
 });
+
+test('Instagram streams an unknown-size video with one request and reports expired links',async()=>{
+  const p=page(response(null,[2048]),response(0,[],410));
+  const c=p.context;
+  runInNewContext(readFileSync('public/download.js','utf8').replace(/^export /gm,''),c);
+  const button=p.get('button'), status=p.get('status');
+  const controls=c.downloadControls(button,p.get('bar'),status,p.get('manual'));
+  controls.select('/video','视频',true);
+  await button.click();
+  assert.equal(p.requests.length,1);
+  assert.equal(p.requests[0].opts.cache,'no-store');
+  controls.select('/expired','视频',true);
+  await button.click();
+  assert.match(status.textContent,/过期/);
+});

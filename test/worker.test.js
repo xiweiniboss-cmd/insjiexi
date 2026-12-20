@@ -15,7 +15,11 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
         calls++;
         return Response.json({code:2000,data:{videoUrl:'https://example.cdninstagram.com/file.mp4'}});
       }
-      if (req.headers.get('range')) return new Response('st',{status:206,headers:{'content-type':'video/mp4','content-range':'bytes 2-3/4'}});
+      if (req.headers.get('range') === 'bytes=4-') return new Response('end',{status:416,headers:{'content-range':'bytes */4'}});
+      if (req.headers.get('range')) {
+        assert.equal(req.headers.get('if-range'),'"version"');
+        return new Response('st',{status:206,headers:{'content-type':'video/mp4','content-range':'bytes 2-3/4',ETag:'"version"'}});
+      }
       return new Response('test',{headers:{'content-type':'video/mp4'}});
     },
   });
@@ -35,9 +39,13 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   const dl=await mf.dispatchFetch(file+'?save');
   assert.match(dl.headers.get('content-disposition'),/attachment.*mp4/);
   assert.equal(await dl.text(),'test');
-  const partial=await mf.dispatchFetch(file,{headers:{range:'bytes=2-3'}});
+  const partial=await mf.dispatchFetch(file,{headers:{range:'bytes=2-3','If-Range':'"version"'}});
   assert.equal(partial.status,206);
   assert.equal(await partial.text(),'st');
+  assert.equal(partial.headers.get('etag'),'"version"');
+  const invalid=await mf.dispatchFetch(file,{headers:{range:'bytes=4-'}});
+  assert.equal(invalid.status,416);
+  assert.equal(invalid.headers.get('content-range'),'bytes */4');
   const expired=await mf.dispatchFetch(origin+'/api/file/'+crypto.randomUUID()+'?save');
   assert.equal(expired.status,410);
   assert.equal(expired.headers.get('content-disposition'),null);

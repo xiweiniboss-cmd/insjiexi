@@ -11,6 +11,21 @@ export function formatBytes(n) {
 
 export async function prepareFile(path, video, signal, progress) {
   const href = path + '?save';
+  // Start reading immediately. A second size probe must not stall an open stream.
+  if (video && typeof window !== 'undefined' && window.JxVideoSave?.readVideo) {
+    let ext = 'mp4';
+    const blob = await window.JxVideoSave.readVideo(href, signal, progress, {
+      timeout:30000, cache:'no-store',
+      accept(type) {
+        if (!type.startsWith('video/') || !extensions.has(type)) return false;
+        ext = extensions.get(type);
+        return true;
+      }
+    });
+    const filename = 'ins_' + Date.now() + '.' + ext;
+    if (!blob) return {href, filename, total:0};
+    return {file:new File([blob], filename, {type:blob.type}), filename, total:blob.size};
+  }
   const res = await fetch(href, {signal, cache:'no-store'});
   const type = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   const ext = extensions.get(type);
