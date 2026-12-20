@@ -1,4 +1,4 @@
-import { mediaDispatch } from './media-dispatch.js';
+import { mediaDispatch, mediaTask } from './media-dispatch.js';
 import { DurableObject } from 'cloudflare:workers';
 import { instagramLink } from '../public/link.js';
 import { ipLimitKey } from './ip.js';
@@ -34,7 +34,7 @@ export class Quota extends DurableObject {
     const available = limit - this.count(ip,d).n - this.pending(ip,d);
     return {remaining: Math.max(0,available), total: this.count('total', 0).n};
   }
-  reserve(ip) {
+  reserve(ip,refresh=false) {
     return this.ctx.storage.transactionSync(() => {
       const now = Date.now(), d = day(now);
       const site = this.count('site', d), user = this.count(ip, d);
@@ -42,7 +42,7 @@ export class Quota extends DurableObject {
       if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
       if (user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
       const wait = Math.ceil((user.last + 60000 - now)/1000);
-      if (wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
+      if (!refresh && wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
       if (user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
       const token = crypto.randomUUID();
       this.sql.exec('INSERT INTO holds VALUES(?,?,?)',token,ip,d);
@@ -58,15 +58,15 @@ export class Quota extends DurableObject {
   release(ip, token) {
     this.sql.exec('DELETE FROM holds WHERE token=? AND ip=?',token,ip);
   }
-  async success(ip, token, items) {
+  async success(ip, token, items,refresh=false) {
     const expires = Date.now()+1800000;
     this.ctx.storage.transactionSync(() => {
       const hold = this.sql.exec('DELETE FROM holds WHERE token=? AND ip=? AND d>=? RETURNING d',
         token,ip,day(Date.now())-1).toArray()[0];
       if (!hold) throw new Error('Invalid or settled reservation');
       // 新日已有准入时，旧日回写只增加累计成功数。
-      this.sql.exec("UPDATE counters SET n=n+1 WHERE id=? AND d=?",ip,hold.d);
-      this.sql.exec("INSERT OR REPLACE INTO counters VALUES('total',0,?,0)",this.count('total',0).n+1);
+      if(!refresh) this.sql.exec("UPDATE counters SET n=n+1 WHERE id=? AND d=?",ip,hold.d);
+      if(!refresh) this.sql.exec("INSERT OR REPLACE INTO counters VALUES('total',0,?,0)",this.count('total',0).n+1);
       for (const item of items) {
         item.id = crypto.randomUUID();
         this.sql.exec('INSERT INTO files VALUES(?,?,?)',item.id,item.url,expires);
@@ -186,7 +186,9 @@ async function handle(request, env, ctx) {
     } catch { return fail('验证服务暂时不可用，请稍后再试。',503); }
     if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return fail('验证失败，请重试。',403);
   }
-  const slot = await quota.reserve(client);
+  const task=await mediaTask(request,env,ctx,'ins',link.url);
+  if(task.error)return task.error;
+  const slot = await quota.reserve(client,task.renew);
   if (slot.error) return fail(slot.error,429);
   let data;
   try {
@@ -202,7 +204,7 @@ async function handle(request, env, ctx) {
     if (!data) await quota.release(client,slot.token);
   }
   if (!data) return fail('没有可下载的媒体，请检查作品是否公开。',422);
-  return reply({title:data.title, ...await quota.success(client,slot.token,data.items)});
+  return task.finish(reply({title:data.title, ...await quota.success(client,slot.token,data.items,task.renew)}));
 }
 export default {
   async fetch(request,env,ctx) {

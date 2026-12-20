@@ -142,6 +142,7 @@ export function downloadControls(button, bar, status, manual) {
         }
       }
     }
+    if (job.video && !file && globalThis.JxVideoSave?.large?.(job.ready.href,job.ready.filename)) return;
     manual.click();
     status.textContent = '已请求浏览器下载' + (total ? '（' + formatBytes(total) + '）' : '') +
       '，请查看下载列表。未开始时可点下方链接重试。';

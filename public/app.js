@@ -1,4 +1,4 @@
-import { downloadControls } from './download.js?v=save6';
+import { downloadControls } from './download.js?v=save7';
 import { fetchStatus, verificationBox, loadTurnstile } from './verification.js';
 import { instagramLink } from './link.js';
 
