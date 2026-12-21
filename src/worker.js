@@ -1,4 +1,4 @@
-import { mediaDispatch, mediaTask } from './media-dispatch.js';
+import { mediaUnconsumed, mediaDispatch, mediaTask } from './media-dispatch.js';
 import { DurableObject } from 'cloudflare:workers';
 import { instagramLink } from '../public/link.js';
 import { ipLimitKey } from './ip.js';
@@ -174,7 +174,7 @@ async function handle(request, env, ctx) {
   if (!link) return fail('请输入 Instagram 公开帖子或 Reels 链接。',400);
   if (!ready) return fail('解析服务尚未配置。',503);
   {
-    if (!body.token || body.token.length > 2048) return fail('请先完成人机验证。',403);
+    if (!body.token || body.token.length > 2048) return mediaUnconsumed(request, fail('请先完成人机验证。',403));
     let v;
     try {
       const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
@@ -184,7 +184,7 @@ async function handle(request, env, ctx) {
       if (!res.ok) return fail('验证服务暂时不可用，请稍后再试。',503);
       v = await res.json();
     } catch { return fail('验证服务暂时不可用，请稍后再试。',503); }
-    if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return fail('验证失败，请重试。',403);
+    if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return mediaUnconsumed(request, fail('验证失败，请重试。',403));
   }
   const task=await mediaTask(request,env,ctx,'ins',link.url);
   if(task.error)return task.error;

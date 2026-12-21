@@ -21,12 +21,15 @@ const box = verificationBox(byId('tsParseWidget'), beginStatus, state => {
   byId('verificationMessage').textContent = state.message;
   parseButton.textContent = state.label;
   if (state.token) {
-    const link = pendingLink;
+    const {link, op} = pendingLink;
+    pendingLink = null;
     cancelVerification();
-    submit(link, state.token);
+    if (op && !op.current()) { op.finish(); return; }
+    submit(link, state.token, op);
   }
 });
 function cancelVerification() {
+  pendingLink?.op?.finish();
   pendingLink = null;
   box.cancel();
   byId('verificationHelp').hidden = true;
@@ -122,7 +125,7 @@ byId('prev').onclick = () => show(position - 1);
 byId('next').onclick = () => show(position + 1);
 input.oninput = clearPreview;
 byId('clearBtn').onclick = () => {
-  input.value = '';
+  input.value = ''; globalThis.JxParseFetch?.edited?.();
   clearPreview();
   input.focus();
 };
@@ -131,7 +134,7 @@ byId('pasteBtn').onclick = async () => {
     const text = await navigator.clipboard.readText();
     if (input.disabled) return;
     if (!text) return error('剪贴板里没有文字。');
-    input.value = text.slice(0, input.maxLength);
+    input.value = text.slice(0, input.maxLength); globalThis.JxParseFetch?.edited?.();
     clearPreview();
   } catch {
     error('无法访问剪贴板，请在输入框中手动粘贴。');
@@ -153,17 +156,19 @@ parseButton.onclick = () => {
     return error('请粘贴 Instagram 公开帖子或 Reels 的完整链接。');
   }
   clearPreview();
-  pendingLink = link;
+  const op = globalThis.JxParseFetch?.begin?.(link.url);
+  if (op === null) return;
+  pendingLink = {link, op};
   parseButton.disabled = true;
   box.start();
 };
 
-async function submit(link, token) {
+async function submit(link, token, op) {
   busy(true);
   const startedDay = beijingDay();
   let synced = false, settlementUnknown = true;
   try {
-    const response = await (globalThis.JxParseFetch || fetch)('/api/parse',{
+    const response = await (op ? op.fetch : fetch)('/api/parse',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({url:link.url,token}), signal:AbortSignal.timeout(40000)
     });
@@ -173,6 +178,7 @@ async function submit(link, token) {
     if (!response.ok) return error(data?.error || '解析失败，请稍后重试。');
     // HTTP Date 不能证明额度的结算日期。跨日只用解析结果，另查今日额度。
     synced = !response.headers.get('X-Jx-Reuse') && startedDay === beijingDay() && counts(data);
+    if (op && !op.current()) return;
     items = data.items;
     byId('caption').textContent = data.title;
     show(0);
@@ -186,13 +192,17 @@ async function submit(link, token) {
       settlementNote = '（此前解析结算未确认，次数仅为快照）';
       quotaNote.textContent = settlementNote;
     }
+    op?.finish();
     busy(false);
     if (!synced) refreshStatus();
   }
 }
 
 const prefill = new URLSearchParams(location.hash.slice(1)).get('url');
-if (prefill && instagramLink(prefill)) input.value = prefill.slice(0,input.maxLength);
+if (prefill && instagramLink(prefill)) {
+  input.value = prefill.slice(0,input.maxLength);
+  globalThis.JxParseFetch?.edited?.();
+}
 // The initial quota lookup never contacts Turnstile or starts a parse.
 parseButton.disabled = false;
 refreshStatus();
