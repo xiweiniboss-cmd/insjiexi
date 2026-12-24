@@ -41,6 +41,7 @@ byId('retryVerification').onclick = () => {
 };
 
 const quotaNote = document.createElement('span');
+quotaNote.id = 'quotaNote';
 quotaNote.setAttribute('role', 'status');
 byId('parseCount').parentElement.append(quotaNote);
 const dayMs = 86400000;
@@ -52,7 +53,7 @@ let settlementNote = '';
 function counts(data) {
   if (!Number.isSafeInteger(data?.remaining) || data.remaining < 0 || data.remaining > 30 ||
       !Number.isSafeInteger(data.total) || data.total < 0) return false;
-  byId('quotaCount').textContent = data.remaining;
+  byId('quotaCount').textContent = data.unlimited === true ? '∞' : data.remaining;
   byId('parseCount').textContent = data.total.toLocaleString('zh-CN');
   quotaNote.textContent = settlementNote;
   snapshotDay = beijingDay();

@@ -8,6 +8,10 @@ import { createLiveChat } from './live-chat.js';
 const chat = createLiveChat('ins');
 const day = t => Math.floor((t + 8*3600000) / 86400000);
 const limit = 30;
+function christmasUnlimited(d) {
+  return d >= day(Date.parse('2026-12-25T00:00:00+08:00')) &&
+         d < day(Date.parse('2027-01-02T00:00:00+08:00'));
+}
 const reply = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 const fail = (error, status) => reply({error}, status);
 
@@ -32,7 +36,7 @@ export class Quota extends DurableObject {
     const d = day(Date.now());
     // 旧库可能已有超额记录，保留原始计数。
     const available = limit - this.count(ip,d).n - this.pending(ip,d);
-    return {remaining: Math.max(0,available), total: this.count('total', 0).n};
+    return {...(christmasUnlimited(d) ? {unlimited:true} : {}), remaining: Math.max(0,available), total: this.count('total', 0).n};
   }
   reserve(ip,refresh=false) {
     return this.ctx.storage.transactionSync(() => {
@@ -40,10 +44,10 @@ export class Quota extends DurableObject {
       const site = this.count('site', d), user = this.count(ip, d);
       const cap = Number(this.env.DAILY_SITE_LIMIT);
       if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
-      if (user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
+      if (!christmasUnlimited(d) && user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
       const wait = Math.ceil((user.last + 60000 - now)/1000);
       if (!refresh && wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
-      if (user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
+      if (!christmasUnlimited(d) && user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
       const token = crypto.randomUUID();
       this.sql.exec('INSERT INTO holds VALUES(?,?,?)',token,ip,d);
       this.sql.exec('INSERT OR REPLACE INTO counters VALUES(?,?,?,?),(?,?,?,?)',

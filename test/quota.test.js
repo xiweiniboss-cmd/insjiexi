@@ -227,3 +227,16 @@ test('late failure frees the last slot immediately once cooldown has elapsed',as
   assert.equal((await result.json()).remaining,0);
   assert.equal(state.calls,31);
 });
+
+test('Christmas waives the personal limit, retaining cooldown and expiry', t => {
+  const {quota,advance} = setup(t);
+  advance(31*86400000);
+  for (let i=0;i<35;i++) {
+    assert.ok(quota.reserve('alice').token);
+    assert.match(quota.reserve('alice').error, /秒/);
+    advance(60000);
+  }
+  assert.equal(quota.status('alice').unlimited, true);
+  advance(86400000);
+  assert.deepEqual(quota.status('alice'), {remaining:30,total:0});
+});

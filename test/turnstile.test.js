@@ -41,7 +41,8 @@ const keys = {TURNSTILE_SITE_KEY:'site-test',TURNSTILE_SECRET_KEY:'secret-test'}
 
 test('missing, invalid, wrong-host and wrong-action tokens are rejected without quota or RedFox',async t=>{
   const {state,send,status} = start(t,keys);
-  assert.deepEqual(await status('203.0.113.1'),{remaining:30,total:0,siteKey:'site-test',ready:true});
+  const {unlimited, ...initial} = await status('203.0.113.1');
+  assert.deepEqual(initial,{remaining:30,total:0,siteKey:'site-test',ready:true});
   let r = await send(undefined); assert.equal(r.status,403); assert.equal((await r.json()).error,'请先完成人机验证。');
   r = await send(''); assert.equal(r.status,403);
   r = await send('bad'); assert.equal(r.status,403); assert.equal((await r.json()).error,'验证失败，请重试。');
