@@ -18,7 +18,7 @@ async function page(t, time = '12:00:00') {
   });
   const element = () => ({
     addEventListener(name, fn) { this["on" + name] = fn; },
-    children:[], textContent:'', classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
+    children:[], style:{}, textContent:'', classList:{toggle(){}}, setAttribute(){}, removeAttribute(){},
     replaceChildren(...children) { this.children = children; }, click() { this.clicked = true; }
   });
   const nodes = {}, get = id => nodes[id] ??= element();
@@ -50,8 +50,8 @@ async function page(t, time = '12:00:00') {
   replies.push(status(1,100));
   await import('../public/app.js?test='+ ++instance);
   await flush();
-  async function verify(response = status(1,100)) {
-    replies.push(response);
+  async function verify(response) {
+    if (response) replies.push(response);
     get('parseBtn').onclick();
     await flush();
   }
@@ -70,7 +70,7 @@ async function page(t, time = '12:00:00') {
   };
 }
 
-const parseRequests = ['GET /api/status','GET /api/status','POST /api/parse'];
+const parseRequests = ['GET /api/status','POST /api/parse'];
 const refreshed = [...parseRequests,'GET /api/status'];
 
 for (const [code, uncertain] of [[502,true],[504,true],[422,false],[429,false]]) {
@@ -206,4 +206,21 @@ test('warming verification never renders a widget or submits a link', async t =>
   await flush();
   assert.deepEqual(p.requests,['GET /api/status']);
   assert.equal(p.widgets.length,0);
+});
+
+test('stale verification configuration is refreshed before rendering', async t => {
+  const p = await page(t);
+  await p.tick(300001);
+  await p.verify(Response.json({siteKey:'rotated',ready:true,total:101,remaining:1}));
+  assert.equal(p.widgets[0].sitekey,'rotated');
+  assert.deepEqual(p.requests,['GET /api/status','GET /api/status']);
+});
+
+test('fresh configuration is reused through cancellation without another status request', async t => {
+  const p = await page(t);
+  await p.verify();
+  p.get('urlInput').oninput();
+  await p.verify();
+  assert.equal(p.widgets.length,2);
+  assert.deepEqual(p.requests,['GET /api/status']);
 });

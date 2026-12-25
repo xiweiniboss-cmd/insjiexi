@@ -4,7 +4,7 @@ export function instagramLink(text) {
     let u;
     try { u = new URL(raw.replace(/[)!?,.;}\]]+$/, '')); } catch { continue; }
     if (!/^(?:(?:www|m)\.)?(?:instagram\.com|instagr\.am)$/.test(u.hostname) ||
-        u.username || u.password || u.port) continue;
+        u.protocol !== 'https:' || u.username || u.password || u.port) continue;
     const match = u.pathname.match(/^\/(?:[\w.]{1,30}\/)?(p|reels?|tv)\/([\w-]{5,40})\/?$/);
     if (!match) continue;
     const type = match[1] === 'reels' ? 'reel' : match[1];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verificationBox } from '../public/verification.js';
+import { verificationBox, fetchStatus } from '../public/verification.js';
 
 function setup(t) {
   const renders = [], removed = [];
@@ -15,7 +15,7 @@ function setup(t) {
   globalThis.window = {turnstile:api};
   globalThis.ResizeObserver = class { observe() {} constructor(fn){resize=fn;} };
   globalThis.fetch = async () => Response.json({ready:true, siteKey:'test'});
-  const box = verificationBox(container,()=>{},s=>{state=s;});
+  const box = verificationBox(container,fetchStatus,s=>{state=s;});
   return {box,renders,removed,state:()=>state,resize(width){container.clientWidth=width;resize();}};
 }
 

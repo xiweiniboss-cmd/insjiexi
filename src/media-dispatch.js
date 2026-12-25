@@ -62,33 +62,6 @@ function mediaSample(env, ctx, site, route, success, started, micros = null) {
   } catch { /* No retries or changes to quota on metric failure. */ }
 }
 
-async function mediaRanking(env,site,routes) {
-  const original = routes.slice();
-  let timer;
-  try {
-    const query=env.PARSE_DB.prepare('SELECT route,sum(n) n,sum(ok) ok,sum(ms) ms,sum(priced) priced,sum(micros) micros FROM media_window '+
-      'WHERE slot BETWEEN ? AND ? AND site=? GROUP BY route');
-    const slot=Math.floor(Date.now()/300000);
-    const rows=await Promise.race([query.bind(slot-11,slot,site).all(),new Promise(resolve=>{
-      timer=setTimeout(()=>resolve(null),350);
-    })]);
-    const scores=new Map();
-    const usage=new Map((rows?.results||[]).map(r=>[r.route,r]));
-    const chargeRoute={xhs_media:'rf_media',xhs_detail:'rf_detail'};
-    for(const r of rows?.results || []) {
-      if(r.n<5 || !routes.includes(r.route)) continue;
-      // Give new routes a neutral prior. A reduced priority never removes a fallback.
-      const c=usage.get(chargeRoute[r.route]) || r;
-      const cost=c.priced===c.n ? Math.min(0.12, c.micros/1e6/c.n*0.015) : 0;
-      scores.set(r.route,(r.ok+2)/(r.n+4)-Math.min(.2,r.ms/r.n/60000)-cost);
-    }
-    const score = k=>scores.get(k) ?? .5;
-    const best=original.slice().sort((a,b)=>score(b)-score(a));
-    return score(best[0])-score(original[0])>.12 ? best : original;
-  } catch {return original;}
-  finally {clearTimeout(timer);}
-}
-
 // Only call on a verification rejection BEFORE mediaTask. Never infer this
 // from the HTTP status of an admission, storage or upstream failure.
 function mediaUnconsumed(request, response) {
@@ -146,35 +119,14 @@ async function mediaTask(request,env,ctx,site,input) {
   }};
 }
 
-function mediaDeadline(ms) {
-  const until=Date.now()+ms;
-  return {
-    get left(){return Math.max(0,until-Date.now());},
-    limit(max){return Math.max(1,Math.min(max,this.left));},
-    signal(prior) {
-      if(!this.left)throw new DOMException('解析已超时','TimeoutError');
-      const hard=AbortSignal.timeout(this.limit(30000));
-      if(!prior)return hard;
-      if(AbortSignal.any)return AbortSignal.any([prior,hard]);
-      const control=new AbortController();
-      const done=()=>{
-        prior.removeEventListener('abort',done);
-        hard.removeEventListener('abort',done);
-        control.abort(prior.aborted?prior.reason:hard.reason);
-      };
-      if(prior.aborted || hard.aborted)done();
-      else for(const input of [prior,hard])input.addEventListener('abort',done,{once:true});
-      return control.signal;
-    }
-  };
-}
 // END shared media reliability
 
-// Supplementary cost controls for sites without a daily upstream ledger.
+// Ins uses a local durable quota and a separate D1 backoff/deduplication guard.
 // No URLs, tokens, network addresses or account keys are stored in D1.
-function mediaDispatch(request, env, site, provider, ctx) {
+function mediaDispatch(request, env, ctx, onAttempt) {
+  const site = 'ins', provider = 'redfox';
   const db = env.PARSE_DB;
-  const secret = env.REDFOX_NETWORK_SECRET || env.RAPIDAPI_KEY || env.REDFOX_API_KEY;
+  const secret = env.REDFOX_NETWORK_SECRET || env.REDFOX_API_KEY;
   async function count(kind) {
     try {
       const task = db.prepare('INSERT INTO media_quality(day,site,kind,n,ms) VALUES(?,?,?,1,0) ' +
@@ -187,7 +139,7 @@ function mediaDispatch(request, env, site, provider, ctx) {
   async function lease(route, candidate) {
     const now = Date.now();
     let key = '';
-    if (secret && provider !== 'tikwm') {
+    if (secret) {
       const enc = new TextEncoder();
       const hmac = await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
       const input = ['media-v1',provider,route,request.headers.get('cf-connecting-ip'),candidate,request.headers.get('X-Jx-Renew') || ''];
@@ -203,18 +155,14 @@ function mediaDispatch(request, env, site, provider, ctx) {
     if (key) return { protectedStatus:409, retryAt:now+30000, reason:'duplicate' };
   }
   return async function dispatch(url, init = {}, inspect) {
-    if (site==='balance' || !db?.prepare) {
-      const response = await fetch(url,init);
-      if (inspect) await inspect(response,await response.clone().json().catch(()=>null));
-      return response;
+    if (!db?.prepare) {
+      init.signal?.throwIfAborted?.();
+      onAttempt();
+      return fetch(url,init);
     }
     const path = new URL(url).pathname;
     const route = 'cool:' + site + ':' + provider + ':' + path;
-    let body = init.body || new URL(url).search;
-    // Ignore only our own site tag, preserving signatures and distinct fallback inputs.
-    if (provider === 'redfox' && typeof init.body === 'string') {
-      try { const item = JSON.parse(body); delete item.source; body = JSON.stringify(item); } catch {}
-    }
+    const body = init.body || '';
     let blocked;
     try { blocked = await lease(route,body); }
     catch {
@@ -231,8 +179,9 @@ function mediaDispatch(request, env, site, provider, ctx) {
     init.signal?.throwIfAborted?.();
     const began=Date.now();
     let response, cost=null, ok=false;
-    const metric = provider==='redfox' ? (path.endsWith('/queryWorkDetail')?'rf_detail':'rf_media') : provider;
+    const metric = path.endsWith('/ins/postDetail') ? 'rf_detail' : 'rf_media';
     try {
+      onAttempt();
       [response] = await Promise.all([fetch(url,init),count(provider)]);
     } catch(e) {
       mediaSample(env,ctx,site,metric,false,began);
@@ -240,26 +189,18 @@ function mediaDispatch(request, env, site, provider, ctx) {
     }
     let pause = [401,402,429].includes(response.status);
     try {
-      if (provider === 'redfox') {
-        const text=await response.clone().text().catch(()=>null);
-        let payload;
-        try {payload=JSON.parse(text);} catch {}
-        const field=env.REDFOX_RECEIPT_FIELD;
-        if(typeof field==='string' && field && text && payload) {
-          try { cost=readCharge(text,payload,field,1000000); } catch {}
-        }
-        if (inspect) await inspect(response,payload);
-        const code=Number(payload?.code ?? 0);
-        pause ||= [401,402,429,4001,3106,3107].includes(code);
-        ok=response.ok && !!payload && [0,2000].includes(code);
-      } else {
-        if (inspect) await inspect(response);
-        ok=response.ok;
+      const text = await response.text();
+      let payload = null;
+      try { payload = JSON.parse(text); } catch {}
+      const field = env.REDFOX_RECEIPT_FIELD;
+      if (typeof field === 'string' && field && payload) {
+        try { cost = readCharge(text,payload,field,1000000); } catch {}
       }
+      inspect(payload);
+      const code = Number(payload?.code);
+      pause ||= [401,402,429,4001,3106,3107].includes(code);
+      ok = response.ok && code === 2000;
       return response;
-    } catch (e) {
-      pause ||= ['auth','balance','rate_limit'].includes(e.reason);
-      throw e;
     } finally {
       mediaSample(env,ctx,site,metric,ok,began,cost);
       if (pause) {
@@ -273,4 +214,4 @@ function mediaDispatch(request, env, site, provider, ctx) {
   };
 }
 
-export { mediaUnconsumed, mediaTask, mediaRanking, mediaDeadline, mediaDispatch, mediaSample };
+export { mediaUnconsumed, mediaTask, mediaDispatch };

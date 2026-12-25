@@ -1,4 +1,5 @@
-import { downloadControls } from './download.js?v=save8';
+import { localHistory } from './history.js';
+import { downloadControls } from './download.js?v=save9';
 import { fetchStatus, verificationBox, loadTurnstile } from './verification.js';
 import { instagramLink } from './link.js';
 
@@ -8,14 +9,14 @@ function warmVerification() { loadTurnstile().catch(() => {}); }
 input.addEventListener('focus', warmVerification, {once:true});
 byId('pasteBtn').addEventListener('pointerdown', warmVerification, {once:true});
 const parseButton = byId('parseBtn');
-const downloads = downloadControls(byId('dlBtn'), byId('dlProgress'), byId('dlStatus'), byId('manualDownload'));
+const downloads = downloadControls(byId('dlBtn'), byId('downloadFill'), byId('dlStatus'), byId('manualDownload'));
 const preview = document.querySelector('.jx-still');
 const emptyPreview = [...preview.children];
 const pager = document.querySelector('.pager');
 const error = message => { byId('errorMsg').textContent = message; };
 let items = [], position = 0, parsing = false;
 let pendingLink = null;
-const box = verificationBox(byId('tsParseWidget'), beginStatus, state => {
+const box = verificationBox(byId('tsParseWidget'), statusForVerification, state => {
   if (!pendingLink) return;
   byId('verificationHelp').hidden = !state.message;
   byId('verificationMessage').textContent = state.message;
@@ -49,6 +50,7 @@ const offset = 8 * 3600000;
 const beijingDay = (time = Date.now()) => Math.floor((time + offset) / dayMs);
 let quotaVersion = 0, snapshotDay, lastAttemptAt, midnightTimer;
 let settlementNote = '';
+let lastReady, statusPending;
 
 function counts(data) {
   if (!Number.isSafeInteger(data?.remaining) || data.remaining < 0 || data.remaining > 30 ||
@@ -68,12 +70,33 @@ function beginStatus() {
   const day = beijingDay(lastAttemptAt);
   return data => {
     if (version !== quotaVersion || day !== beijingDay()) return;
-    if (data?.ready !== true || !counts(data)) quotaNote.textContent = '（额度可能未同步）' + settlementNote;
+    if (data?.ready === true && counts(data)) lastReady = data;
+    else {
+      lastReady = null;
+      quotaNote.textContent = '（额度可能未同步）' + settlementNote;
+    }
   };
 }
 function refreshStatus() {
   const receive = beginStatus();
-  fetchStatus().then(receive, () => receive(null));
+  const lookup = fetchStatus().catch(() => null).then(data => {
+    if (statusPending === lookup) statusPending = null;
+    receive(data);
+    return data;
+  });
+  statusPending = lookup;
+  return lookup;
+}
+
+function statusForVerification() {
+  // Reuse only a recent, successful same-day snapshot. Server-side verification
+  // and quota admission remain mandatory on every submission.
+  if (!settlementNote && beijingDay(lastAttemptAt) === beijingDay()) {
+    if (statusPending) return statusPending;
+    const age = Date.now() - lastAttemptAt;
+    if (lastReady?.siteKey && age >= 0 && age < 300000) return lastReady;
+  }
+  return refreshStatus();
 }
 function checkDay() {
   clearTimeout(midnightTimer);
@@ -180,6 +203,7 @@ async function submit(link, token, op) {
     // HTTP Date 不能证明额度的结算日期。跨日只用解析结果，另查今日额度。
     synced = !response.headers.get('X-Jx-Reuse') && startedDay === beijingDay() && counts(data);
     if (op && !op.current()) return;
+    if (!op?.renewing) history.remember(link.url);
     items = data.items;
     byId('caption').textContent = data.title;
     show(0);
@@ -198,6 +222,14 @@ async function submit(link, token, op) {
     if (!synced) refreshStatus();
   }
 }
+
+const history = localHistory(url => {
+  if (parsing) return;
+  clearPreview();
+  input.value = url;
+  globalThis.JxParseFetch?.edited?.();
+  input.focus();
+});
 
 const prefill = new URLSearchParams(location.hash.slice(1)).get('url');
 if (prefill && instagramLink(prefill)) {

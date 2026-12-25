@@ -29,7 +29,7 @@ export async function fetchStatus() {
   return res.json();
 }
 
-export function verificationBox(container, beginStatus, update) {
+export function verificationBox(container, statusForVerification, update) {
   let api, widget, sitekey, size, timer;
   let generation = 0;
   const report = (label, message = '', token = '') => {
@@ -84,10 +84,7 @@ export function verificationBox(container, beginStatus, update) {
     const current = generation;
     report('正在加载验证…');
     try {
-      const receive = beginStatus();
-      const data = await fetchStatus().catch(() => null);
-      // 额度响应有独立的版本检查，取消验证只丢弃组件和令牌回调。
-      receive?.(data);
+      const data = await statusForVerification();
       if (current !== generation) return;
       if (!data) throw new Error();
       if (data.ready !== true || !data.siteKey) {

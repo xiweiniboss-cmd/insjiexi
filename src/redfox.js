@@ -2,7 +2,7 @@ export function mediaURL(value) {
   if (typeof value !== 'string' || value.length > 8192) return null;
   try {
     const u = new URL(value);
-    if (u.protocol === 'https:' && !u.username && !u.password && !u.port &&
+    if (u.href.length <= 8192 && u.protocol === 'https:' && !u.username && !u.password && !u.port &&
         /(^|\.)(cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(u.hostname)) return u.href;
   } catch {}
   return null;
@@ -38,13 +38,14 @@ export function extract(data) {
 
 export async function parse(link, key, send = fetch) {
   const path = link.post ? 'ins/postDetail' : 'parseWork/videoDownload/instagram';
+  let parsed;
   const res = await send('https://redfox.hk/story/api/' + path, {
     method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
     headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key },
     body: JSON.stringify(link.post ? { codeOrUrl: link.url } : { url: link.url }),
-  });
+  }, value => { parsed = value; });
   if (!res.ok) throw new Error('upstream unavailable');
-  const { code, data } = await res.json();
+  const { code, data } = parsed === undefined ? await res.json() : parsed;
   if (Number(code) !== 2000 || !data) throw new Error('parse failed');
   if (data.user?.isPrivate || data.isPrivate) return null;
   const items = extract(data);

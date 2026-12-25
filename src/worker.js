@@ -1,11 +1,20 @@
+import { createBlocklist } from './blocklist.js';
+import { logParse } from './parse-log.js';
 import { mediaUnconsumed, mediaDispatch, mediaTask } from './media-dispatch.js';
 import { DurableObject } from 'cloudflare:workers';
 import { instagramLink } from '../public/link.js';
 import { ipLimitKey } from './ip.js';
 import { parse, mediaURL } from './redfox.js';
+import { signFiles, verifyFile } from './file-token.js';
 import { createLiveChat } from './live-chat.js';
 
-const chat = createLiveChat('ins');
+const checkBlocklist = createBlocklist();
+const chat = createLiveChat('ins', {checkBlocklist});
+function isBlocked(request, env) {
+  const headers = request.headers;
+  return checkBlocklist(env.PARSE_DB, headers.get('CF-Connecting-IP'),
+    headers.get('X-Device-Id')?.slice(0,36), headers.get('X-Device-Fp'));
+}
 const day = t => Math.floor((t + 8*3600000) / 86400000);
 const limit = 30;
 function christmasUnlimited(d) {
@@ -24,6 +33,8 @@ export class Quota extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS holds(token TEXT PRIMARY KEY, ip TEXT NOT NULL, d INTEGER NOT NULL)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS holds_day_ip ON holds(d,ip)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, url TEXT, expires INTEGER)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS counters_day ON counters(d)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS files_expires ON files(expires)');
   }
   count(id, d) {
     const row = this.sql.exec('SELECT * FROM counters WHERE id=?', id).toArray()[0];
@@ -44,14 +55,14 @@ export class Quota extends DurableObject {
       const site = this.count('site', d), user = this.count(ip, d);
       const cap = Number(this.env.DAILY_SITE_LIMIT);
       if (!Number.isSafeInteger(cap) || site.n >= cap) return {error:'本站今日额度已用完，请明天再来。'};
-      if (!christmasUnlimited(d) && user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
+      if (!refresh && !christmasUnlimited(d) && user.n >= limit) return {error:'今日解析次数已用完，请明天再来。'};
       const wait = Math.ceil((user.last + 60000 - now)/1000);
       if (!refresh && wait > 0) return {error:'请在 ' + wait + ' 秒后再试。'};
-      if (!christmasUnlimited(d) && user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
+      if (!refresh && !christmasUnlimited(d) && user.n + this.pending(ip,d) >= limit) return {error:'解析处理中，请稍后再试。'};
       const token = crypto.randomUUID();
       this.sql.exec('INSERT INTO holds VALUES(?,?,?)',token,ip,d);
       this.sql.exec('INSERT OR REPLACE INTO counters VALUES(?,?,?,?),(?,?,?,?)',
-        'site',d,site.n+1,now,ip,d,user.n,now);
+        'site',d,site.n+1,now,ip,d,user.n,refresh ? user.last : now);
       // 保留昨日预留以接收跨日结果。未知结果不在当日按超时释放。
       this.sql.exec('DELETE FROM holds WHERE d<?',d-1);
       this.sql.exec("DELETE FROM counters WHERE id!='total' AND d<?", d-1);
@@ -59,8 +70,12 @@ export class Quota extends DurableObject {
       return {token};
     });
   }
-  release(ip, token) {
-    this.sql.exec('DELETE FROM holds WHERE token=? AND ip=?',token,ip);
+  release(ip, token, unspent = false) {
+    this.ctx.storage.transactionSync(() => {
+      const hold = this.sql.exec('DELETE FROM holds WHERE token=? AND ip=? RETURNING d',token,ip).toArray()[0];
+      // Only a local rejection before fetch refunds the matching day's reservation.
+      if (hold && unspent) this.sql.exec("UPDATE counters SET n=n-1 WHERE id='site' AND d=? AND n>0",hold.d);
+    });
   }
   async success(ip, token, items,refresh=false) {
     const expires = Date.now()+1800000;
@@ -76,7 +91,12 @@ export class Quota extends DurableObject {
         this.sql.exec('INSERT INTO files VALUES(?,?,?)',item.id,item.url,expires);
       }
     });
-    await this.ctx.storage.setAlarm(expires);
+    // During rollout, calls from older Workers can still insert UUID records.
+    if (items.length) {
+      const alarm = await this.ctx.storage.getAlarm();
+      const next = this.sql.exec('SELECT MIN(expires) AS t FROM files').one().t;
+      if (next && (alarm == null || next < alarm)) await this.ctx.storage.setAlarm(next);
+    }
     return {items, ...this.status(ip)};
   }
   async alarm() {
@@ -97,7 +117,15 @@ async function download(request, target, save) {
   if (range && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)) headers.Range = range;
   const ifRange = request.headers.get('If-Range');
   if (headers.Range && ifRange && ifRange.length <= 512) headers['If-Range'] = ifRange;
-  const res = await fetch(url,{headers,redirect:'manual',signal:request.signal});
+  // Bound connection/header latency without cutting off a long streaming transfer.
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 15000);
+  let res;
+  try {
+    const signal = request.signal && AbortSignal.any
+      ? AbortSignal.any([request.signal, timeout.signal]) : timeout.signal;
+    res = await fetch(url,{headers,redirect:'manual',signal});
+  } finally { clearTimeout(timer); }
   if (res.status === 416) {
     await res.body?.cancel().catch(()=>{});
     const denied = new Headers({'Cache-Control':'no-store'});
@@ -150,8 +178,20 @@ async function handle(request, env, ctx) {
   if (u.pathname.startsWith('/api/chat/') || u.pathname.startsWith('/api/pet/')) {
     return (await chat.handle(request, env)) ?? fail('请求无效。', 404);
   }
+  const ip = ipLimitKey(request.headers.get('CF-Connecting-IP'));
+  if (!ip) return fail('无法确认客户端地址，请稍后再试。',503);
+  if (u.pathname.startsWith('/api/file/') && request.method === 'GET') {
+    const id = u.pathname.slice('/api/file/'.length);
+    const target = /^[a-f0-9-]{36}$/.test(id)
+      ? await env.QUOTA.getByName('insjiexi').lookup(id)
+      : await verifyFile(env, u.origin, id);
+    if (target && await isBlocked(request,env)) return fail('访问受限。',403);
+    const response = await download(request, target, u.searchParams.has('save'));
+    if (response.status === 416) return response;
+    if (!response.ok) return new Response((await response.json()).error, {status:response.status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+    return response;
+  }
   const quota = env.QUOTA.getByName('insjiexi');
-  const ip = ipLimitKey(request.headers.get('CF-Connecting-IP') || 'local');
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
   const client = btoa(String.fromCharCode(...new Uint8Array(digest)));
   const siteKey = env.TURNSTILE_SITE_KEY || '';
@@ -160,12 +200,6 @@ async function handle(request, env, ctx) {
   const ready = !!env.REDFOX_API_KEY && verified;
   if (u.pathname === '/api/status' && request.method === 'GET') {
     return reply({...await quota.status(client), siteKey, ready});
-  }
-  if (/^\/api\/file\/[a-f0-9-]{36}$/.test(u.pathname) && request.method === 'GET') {
-    const response = await download(request, await quota.lookup(u.pathname.split('/').pop()),u.searchParams.has('save'));
-    if (response.status === 416) return response;
-    if (!response.ok) return new Response((await response.json()).error, {status:response.status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
-    return response;
   }
   if (u.pathname !== '/api/parse' || request.method !== 'POST') return fail('请求无效。',404);
   if (request.headers.get('Origin') !== u.origin) return fail('请在本站提交链接。',403);
@@ -177,27 +211,36 @@ async function handle(request, env, ctx) {
   const link = instagramLink(body?.url);
   if (!link) return fail('请输入 Instagram 公开帖子或 Reels 链接。',400);
   if (!ready) return fail('解析服务尚未配置。',503);
+  if (await isBlocked(request,env)) return fail('访问受限。',403);
   {
-    if (!body.token || body.token.length > 2048) return mediaUnconsumed(request, fail('请先完成人机验证。',403));
+    if (typeof body.token !== 'string' || !body.token || body.token.length > 2048) return mediaUnconsumed(request, fail('请先完成人机验证。',403));
     let v;
     try {
       const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-        method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.token,
+        method:'POST', redirect: 'manual',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.token,
           remoteip:request.headers.get('CF-Connecting-IP') || ''}), signal:AbortSignal.timeout(10000)
       });
       if (!res.ok) return fail('验证服务暂时不可用，请稍后再试。',503);
       v = await res.json();
     } catch { return fail('验证服务暂时不可用，请稍后再试。',503); }
-    if (!v.success || v.hostname !== u.hostname || v.action !== 'parse') return mediaUnconsumed(request, fail('验证失败，请重试。',403));
+    if (v?.success !== true || v.hostname !== u.hostname || v.action !== 'parse') return mediaUnconsumed(request, fail('验证失败，请重试。',403));
   }
   const task=await mediaTask(request,env,ctx,'ins',link.url);
   if(task.error)return task.error;
   const slot = await quota.reserve(client,task.renew);
   if (slot.error) return fail(slot.error,429);
-  let data;
+  let response;
+  try { response = await parseAdmitted(request,env,ctx,link,task,quota,client,slot); }
+  finally { logParse(request, env, ctx, link.url, response?.status ?? 502); }
+  return response;
+}
+
+async function parseAdmitted(request,env,ctx,link,task,quota,client,slot) {
+  let data, items, attempted = false;
   try {
-    const send = mediaDispatch(request,env,'ins','redfox',ctx);
+    const send = mediaDispatch(request, env, ctx, () => { attempted = true; });
     data = await parse(link,env.REDFOX_API_KEY,send);
+    if (data) items = await signFiles(env, new URL(request.url).origin, data.items);
   } catch (error) {
     if (!error.protectedStatus) throw error;
     const r = fail(error.message,error.protectedStatus);
@@ -205,10 +248,10 @@ async function handle(request, env, ctx) {
     return r;
   } finally {
     // 仅解析失败释放。success 的响应丢失时不能推断事务是否已经提交。
-    if (!data) await quota.release(client,slot.token);
+    if (!items) await quota.release(client,slot.token,!attempted);
   }
   if (!data) return fail('没有可下载的媒体，请检查作品是否公开。',422);
-  return task.finish(reply({title:data.title, ...await quota.success(client,slot.token,data.items,task.renew)}));
+  return task.finish(reply({title:data.title, ...await quota.success(client,slot.token,[],task.renew), items}));
 }
 export default {
   async fetch(request,env,ctx) {

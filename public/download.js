@@ -103,16 +103,18 @@ function canShare(file) {
   } catch { return false; }
 }
 
-export function downloadControls(button, bar, status, manual) {
+export function downloadControls(button, fill, status, manual) {
   let current;
   const track = document.getElementById('downloadTrack');
-  const fill = document.getElementById('downloadFill');
   function paint(pct) {
+    if (pct == null) fill.removeAttribute('aria-valuenow');
+    else fill.setAttribute('aria-valuenow',String(pct));
     if (window.JxVideoSave?.progress) {
       track.hidden = false;
       window.JxVideoSave.progress(fill, pct, pct === 100 ? () => { track.hidden = true; } : null);
     } else {
-      bar.hidden = pct === 100;
+      track.hidden = pct === 100;
+      fill.style.width = (pct == null ? 0 : pct) + '%';
     }
   }
   function clear() {
@@ -124,7 +126,7 @@ export function downloadControls(button, bar, status, manual) {
     if (oldURL) setTimeout(()=>URL.revokeObjectURL(oldURL),60000);
     current = null;
     button.disabled = false;
-    track.hidden = bar.hidden = manual.hidden = true;
+    track.hidden = manual.hidden = true;
     manual.removeAttribute('href');
     status.textContent = '';
   }
@@ -180,12 +182,9 @@ export function downloadControls(button, bar, status, manual) {
           armTimeout();
           paint(total ? Math.min(99, Math.floor(n*100/total)) : null);
           if (total) {
-            bar.max = total;
-            bar.value = Math.min(n, total * 0.99);
             status.textContent = '下载中 ' + Math.min(99, Math.floor(n*100/total)) + '%（' +
               formatBytes(n) + ' / ' + formatBytes(total) + '）';
           } else {
-            bar.removeAttribute('value');
             status.textContent = '下载中，已接收 ' + formatBytes(n);
           }
         });
@@ -198,14 +197,14 @@ export function downloadControls(button, bar, status, manual) {
         manual.href = job.objectURL || ready.href;
         manual.download = ready.filename;
         if (ready.file) paint(100);
-        else track.hidden = bar.hidden = true;
+        else track.hidden = true;
         manual.hidden = false;
       }
       button.textContent = canShare(job.ready.file) ? '点这里保存' + job.label : '重新下载' + job.label;
       await save(job,fromTap);
     } catch (e) {
       if (current !== job) return;
-      track.hidden = bar.hidden = true;
+      track.hidden = true;
       button.textContent = '重试下载';
       status.textContent = e.message === 'expired' ? '链接已过期，请重新解析。' :
         '下载未完成，请重试或打开原文件保存。';

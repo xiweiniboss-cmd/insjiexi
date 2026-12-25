@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html data-holiday="2026" lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,28 +13,25 @@
 <meta property="og:title" content="ins解析下载">
 <meta property="og:description" content="粘贴 Instagram 帖子或 Reels 链接，预览并下载公开的图片和视频。">
 <meta property="og:locale" content="zh_CN">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="ins解析下载">
 <meta name="twitter:description" content="粘贴 Instagram 帖子或 Reels 链接，预览并下载公开的图片和视频。">
 <link rel="stylesheet" href="jiexi.css">
 <link rel="stylesheet" href="/skins.css">
-<link rel="stylesheet" href="/coast.css?v=pet3">
-<script src="/skins.js?v=perf1"></script>
-<script defer src="/video-save.js?v=11"></script>
-<script defer fetchpriority="high" src="/coast.js?v=perf1"></script>
-<script type="module" src="/app.js?v=save9"></script>
+<link rel="stylesheet" href="/coast.css?v=layout2">
+<script src="/skins.js?v=perf2"></script>
+<script defer src="/video-save.js?v=12"></script>
+<script defer fetchpriority="high" data-coast-placeholder="粘贴Instagram链接或分享文字…" src="/coast.js?v=layout2"></script>
+<script type="module" src="/app.js?v=save10"></script>
 <link rel="modulepreload" href="/link.js">
-<link rel="modulepreload" href="/download.js?v=save8">
+<link rel="modulepreload" href="/download.js?v=save9">
 <link rel="modulepreload" href="/verification.js">
-<script defer src="/christmas-2026.js"></script>
 </head>
 <body>
+<div id="holiday-slot"></div>
   <div class="coast-only coast-scene">
-    <div class="coast-only coast-film" aria-hidden="true">
-      <video id="coastPortrait" data-src="/rossi-motion.mp4" data-mobile-src="/rossi-mobile.mp4" muted loop playsinline preload="none" disablepictureinpicture tabindex="-1"></video>
-    </div>
     <header class="topbar">
-      <img class="coast-only coast-logo" width="40" height="40" aria-hidden="true" alt="" src="data:image/webp;base64,UklGRqIKAABXRUJQVlA4WAoAAAAQAAAAdwAAdwAAQUxQSJUBAAABkEPbtrFXJ7Zt23ZKq2NnPRutbdu2bdu2beOeON/3j7vHKxMRE0AKGiZ0XXDs6W+Wo/j58MC0sih90kDP4Xd/snR/XOxppZJW3q4/LOmfi+N1VfBe+YMl/nu0pVKGAz+x5N+U6SjifIjl/3eGsQLBtxniDocO5T5gkJdDOxDyjGEet2mX82UGus+wHYZ7GOosrbYGM9ZfOW14/ADDN4xaMVzFcPu0kiHwvPNssZMBjyAit3+IHusSDWfIeWR2D9NUSv6F6bZdDWP+lboQFPc+jmr2c1Sn/6D6zp3+7/T//6f4ierzPVSHD6AaPwNVVTmoT3FhXzGdsdG5iGk8UU9M6URWnxHdJiJahKhLi7jPeJ46t6AxcEQRtWr5GM1R7dao+C+W9xHUps4SKKKa2ml8CMkU7faQ/Qkc64yo/WGXUKyyp47abYbwb4oRddxwzC/5veupTUpq5T2U3L8jMaS0UZ+vEhOPirRJxYBhLyUlLvW0JpV1C+df/SEZ8eXikDTSSJfUbtPPf9MUofa/j3un1kebkZIAVlA4IOYIAABwKQCdASp4AHgAPnEylUckorCtp5ZsOhAOCWwnOO8CnBAvDB8h+Sv5Y/LlWX7f+AOchPB21fvPuH7bv6U9gf9N/919sHew8z/67fs370f4Z+67/LeoB/Uv7h//+xH9AD+Jf8f0tP24+FH9xv2q+Ar9jP//dqpIHt9zMleo0TyVm2iEIZI4xL602xSl31ocRHhZbCp8eRfX/Gf7YlpKualqcvfG4e1dvfPzRiQR9HT1qqFsE+S4EwvCY+B55ZoI9+78MKMxPqa6Rj/9Ude2XX64KsPbMV4HvFXmOyiecew0QbCLIRccVDNjFiOIZ9Qs0RA2j3qXYfNGC6gjSNaTVrnusiKwT1Jih1G4EosImvTIPYJRoUpxMwduAY279cOiqAaq0jo09vkU2Xln6+h2lXDOwNm4X7Mbn3wK4QDIgeoo6zhg9pA7OGgwSPBC7TPu26rMYQIAAP7wyJqRpxWUCY893nhiyT974jQctOxI1bR1cadiAo1DnZAthkultDiddjXS9+KL36/uJqpm4xDOi6ydo5Ju5fyuH2b+zhBeBPwm3udHh7Lxa8q+k/gZzqOylGGsn20E9QFlQiDLU7PGAafz7Kh7XQhemHYtnd3xw6Wo6dnWnHh6CLKScDNXs0R9hzDfzShEoD0Ap0Cir1HIwF/4N+VUobCELOma61viRNq5ccizpv9WD9OG/RoDctsjlps+Df0b1bcdon/eyGx+KAUbA5LOTmt5D8G+44lm2uRh09vGA1qKEzDkD4XvrFlsl0sdyPEPs8btbYFz+V7+4VLfDKwk456BJs8x3YO1mB+63eRdLXp1tLH589h0mbZjtSY0c8Skz8yGBaUAByLDyk/nIU+Q/a+qxofGR5A5zDqhjAoSlFp/x5qp1ezGT5yUC3ZucuZykGlmSgGNRQb60aXGW/iyJk6WLffIfg5iZyCwpr5LVBa21TbV0stEuMK5UBEda+gtmwT+k9QTbgb9f2C63kPhLf1H72LrOtoXNhzXjqMlA3PpdPmIuMnSqIPw578dubVd0MgKi8jupvRAyZgPh0X/21rBoirrd179s2ismrBMCEeIDwpK0YfSii0w18Erj9eXmhP9M617gBieQXW0D095exzIOWGbxjAWTrCaizFeoFemJCRTgEcO3jBTTpEWyYVgR2ARx9IymfsYupFUlM+ZuyPUPJzaExu5C/u3IIcyJ0u8VjBCi4eK8UGddOt/eRyORWTt7EzndvxY2ekjXK8oUCY044htsdVy90yMlOx1Ke8r6Ohi5AojRK5OvNxeSKUrSLCzwlBNW/RQQcf/w0DGhw3qc7QX/x6AKF28DjcKCvSmhLB1+xjpNqM+9lfQXQ5AG66FsZnaRn0p2NdtHjL6hc22fSdGGqp2OD9LenTZNLUhM4Zuv2j3c9G2bLL6dP6/3+7eJ4HWEhpDl5U7fOuBW5XtO3iZxfaucaz6AaA8GAJEbi9HUDSfBK7790jXdsTGnT1s02Ing4uGV2rN18t0aKbuNN4WQy/sBOP6mJOSN9retT5wPPQgJDACOEH0EM/PTLMKoDV7P8Mm9G/kNdWmdrPxxGkJsakaGk2B607xbqTGvGwFKXZG0UIiDjA1pt1VISDjZ/I7zeD0hd9itGoa54qTH75+pYI7mouiTwzkKk4nQN/Jqn0+vRkI96cGwzqZaFiPwq7Dox1YHKWniuLQnP/WzKksqFYXyOj3oWZxEIJpI3a2HxB638lJNOwZiFNJQ/Xl94V6FT+Exp+16RekQm1nXGiq7bE4RtWNpPenb9pQzyKHeAKhftHS5t04Rzc0voCcONuRPKY/QJtMOA8vt2nXSTwB7aWfgIRb2T37TT4O3ic2rhd96PtKSREDRUTenu44wHminBfXaW3dmX9iA9vuz9JU408I8t+iLzFtegFx98+CoOzzO4fSRxF9VJTp90Qg+9pk/CfP34aHy5Qa4QRSX/6VXRoRy5IvN+4Gn0U1QZ05ttR+Tmw/5u4716QxsAVLWUO8sEsgQDtKe40+uGzS9D+NbsTLWUkiXBkeJDyEJSVainLgb8u13/8jYDZlxfi7R1+cFb0GJK5LI9/gsglVzQbbv5LcHHKrmqSJokhxwNEtsOBDMdx3aiSK7zsd4Z8Jwqz6YIXM95uuiVwf5TlBdyBbev331EZMdvYNiMfXjZrdzSE6ld1RVFFe/C2jUmcDB/5JHJvHEjnZ/VuE/vD2Xm2w/LWLwqzl/4pbtegqmlyGuA7s7dDM32jU2rLG7PvQtlWe+G9iohkJz9uwWf51f+Ee6jO13kyioKaoqlBz09NONToGy5EnU8NYsyrsHqwZY8KiaUpRoN9SBuwAhgHc7GI6KfUH+lU3v+IdAndGH4IHq4GyqZqp1clmIWUAAQTUea2IqP/lAiIkqX6nzStaFc6NFe7k3FjfckvXBv1fkzLowrHHEA3E/htUxQpZp4SsGjRaYdZR444BNSIpOM7pkWB37QrueVLOEcyQ9wOuJ4OZ92qlYqNfy/R2p/yti7MpdFUL1EyoFkpemlc6VenmHlKGcJ/yHIfhXCK37moBT5dC6z8R6Cod6qHuWiuqqB7+StnqEYwdVExMsZ6OTHWpv1kASljm1bIGTtudORFnLaxtXHymL/2Y+fh6Q0xiBscgJXO7tSUkDC8GTH7a16mp+DU87HyenSrFgGJRpBEHMDAVziNl5N+5OhPfo6xHZLsuV2r1KrUd8CJ0poqE7oJn4NwdQykUAn05HZPgWvhJTvOprgxS0gpTEfKh5Z+HbPctHPsIV8tQtXHpQ5w2f1pL1J5SpjFCAeiAMs3lZeboi70S7/3Y2EBdx9eZIeSkTvnWwDvDBc4OjT9ezVMny4Rd/8Rv3g6Gn8Fev6iHFf5Li7dLJpNssarEp7g6sQtqXXVdpHjepqE5Znv8YQITCGmNFmY+HESCSd0ntgT8YQ6uH4gRYtNCRy8jfJB88MG+WtMAAxPh2ZmFo5RcqxmHEEgtLEdHQGz1hUI2xUQvx2K28Rt4r73m8Wt3ept9t9B+U9Ps/hGBAh+pSeBCaJS5RMAA">
+      <img class="coast-only coast-logo" width="40" height="40" aria-hidden="true" alt="" src="/ins-logo.webp">
       <div>
         <div class="brand-name">Instagram</div>
       </div>
@@ -61,6 +58,40 @@
         <h1><span class="coast-only coast-title long-name"><span class="platform">Instagram<svg aria-hidden="true" viewBox="0 0 100 80"><path d="M6 49Q11 0 20 2Q28 1 13 50ZM33 53Q68 6 72 18Q77 23 39 59ZM49 70Q99 47 96 65Q95 70 50 78Z"/></svg></span><br>图文解析</span></h1>
         <p class="coast-only coast-sub"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m3.5 18 5-5 3 3 4.5-5 5 5"/></svg>多图预览<i></i><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>Reels<i></i><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg>逐项下载</p>
       </section>
+
+      <div class="card jx-work work-card">
+        <div class="coast-only" data-coast-head>
+        <!-- shared coast label -->
+        <div class="coast-label">
+          <label class="link-label" for="urlInput"><span class="coast-only"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 1-3 3a4.3 4.3 0 0 0 6 6l3-3m-4-8 3-3a4.3 4.3 0 0 1 6 6l-3 3"/></svg></span>作品分享链接</label>
+          <button class="coast-only" id="coastHelp" type="button" aria-controls="coastGuide" aria-expanded="false">如何复制链接<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1.5 1-1.5 1.5-1.5 2.5m0 3v.1"/></svg></button>
+        </div>
+        <p id="coastGuide" class="coast-only" hidden>打开作品，点击分享按钮，选择「复制链接」，再回到这里粘贴。也可以直接复制浏览器地址栏中的链接。</p>
+        <!-- end shared coast label -->
+        <div class="input-shell">
+          <textarea id="urlInput" maxlength="4096" placeholder="粘贴 Instagram 分享链接，或整段分享文字" class="coast-entry"></textarea>
+          <div class="input-tools"><button type="button" class="btn ghost" id="clearBtn">清空</button><button type="button" class="btn ghost" id="pasteBtn">粘贴</button></div>
+        </div>
+        </div>
+        <button type="button" class="btn coast-go" id="parseBtn" disabled aria-live="polite">开始解析</button>
+        <label class="jx-input-label" for="urlInput">分享文字或链接</label>
+        <div class="jx-field">
+          <template data-coast-home="input"></template>
+          <div class="jx-field-tools">
+            <template data-coast-home="paste"></template>
+            <template data-coast-home="clear"></template>
+          </div>
+        </div>
+        <template data-coast-home="parse"></template>
+        <div id="tsParseWidget"></div>
+        <div class="verification-help" id="verificationHelp" hidden>
+          <span id="verificationMessage" role="status"></span>
+          <button type="button" id="retryVerification">重新验证</button>
+        </div>
+        <div class="err" role="alert" id="errorMsg"></div>
+        <p class="hint">请仅保存你自己的作品，或已获授权保存的内容。<br>解析时仅将作品链接提交给 RedFox。</p>
+        <div class="coast-only coast-stats"><p class="jx-count">本站已解析 <b id="parseCount">-</b> 次</p><p class="jx-quota">今日剩余 <b id="quotaCount">-</b> 次</p></div>
+      </div>
     </div>
   </div>
 
@@ -74,7 +105,7 @@
       <div class="jx-brand-name">ins解析下载</div>
       <div class="jx-brand-sub">Instagram</div>
     </div>
-    <p class="jx-quota">今日剩余 <b id="quotaCount">-</b> 次</p>
+    <template data-coast-home="quota"></template>
   </header>
 
   <section class="jx-hero">
@@ -82,27 +113,10 @@
       <div class="jx-copy">
         <h1>保存 Instagram<br>视频和图片</h1>
         <p class="jx-sub">粘贴公开帖子或 Reels 链接，预览并下载视频或图片。</p>
-        <p class="jx-count">本站已解析 <b id="parseCount">-</b> 次</p>
+        <template data-coast-home="count"></template>
       </div>
 
-      <div class="card jx-work">
-        <label class="jx-input-label" for="urlInput">分享文字或链接</label>
-        <div class="jx-field">
-          <textarea id="urlInput" maxlength="4096" placeholder="粘贴 Instagram 分享链接，或整段分享文字"></textarea>
-          <div class="jx-field-tools">
-            <button type="button" class="btn ghost" id="pasteBtn">粘贴</button>
-            <button type="button" class="btn ghost" id="clearBtn">清空</button>
-          </div>
-        </div>
-        <button type="button" class="btn" id="parseBtn" disabled aria-live="polite">开始解析</button>
-        <div id="tsParseWidget"></div>
-        <div class="verification-help" id="verificationHelp" hidden>
-          <span id="verificationMessage" role="status"></span>
-          <button type="button" id="retryVerification">重新验证</button>
-        </div>
-        <div class="err" role="alert" id="errorMsg"></div>
-        <p class="hint">请仅保存你自己的作品，或已获授权保存的内容。<br>解析时仅将作品链接提交给 RedFox。</p>
-      </div>
+      <template data-coast-home="work"></template>
     </div>
 
     <aside class="jx-moment" aria-label="作品预览">
@@ -125,12 +139,24 @@
         </div>
         <button class="btn" id="dlBtn" type="button">下载</button>
         <div class="jx-track" id="downloadTrack" hidden><div id="downloadFill" class="jx-fill" role="progressbar" aria-label="下载进度"></div></div>
-        <progress id="dlProgress" aria-label="下载进度" hidden></progress>
         <p class="hint" id="dlStatus" role="status"></p>
         <a id="manualDownload" download hidden>用浏览器下载</a>
         <a id="original" target="_blank" rel="noopener noreferrer">打开原文件</a>
       </div>
     </aside>
+  </section>
+
+  <section class="ins-info" aria-label="隐私和本机历史">
+    <p>用于防滥用的计数使用 IP 摘要。若启用解析日志，本站会记录去除跟踪参数的作品链接、IP 和解析结果，保留 30 天。
+      <button type="button" id="rightsComplaint">版权投诉</button>
+    </p>
+    <details id="historyPanel">
+      <summary>本机历史</summary>
+      <label><input type="checkbox" id="rememberLinks"> 仅在此设备保存最近 10 条作品链接</label>
+      <ul id="localHistory"></ul>
+      <button type="button" id="clearHistory">清空历史</button>
+      <span role="status" id="historyNote"></span>
+    </details>
   </section>
 
   <section class="jx-steps" aria-label="使用步骤">
@@ -170,6 +196,6 @@
     <a class="skin-credit" href="https://prts.wiki/w/可露希尔" target="_blank" rel="noopener noreferrer">《明日方舟》可露希尔 · 画师 Liyu黎 ↗</a>
   </fieldset>
 </div>
-<script defer src="/pet-chat.js?v=pet3" data-site="ins" data-input="urlInput"></script>
+<script defer src="/pet-chat.js?v=pet4" data-site="ins" data-input="urlInput"></script>
 </body>
 </html>

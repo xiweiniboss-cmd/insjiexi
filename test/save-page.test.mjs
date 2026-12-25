@@ -50,10 +50,12 @@ test('Instagram cancels a stalled reader and permits a clean retry',async()=>{
   const c = p.context;
   runInNewContext(readFileSync('public/download.js','utf8').replace(/^export /gm,''),c);
   const button = p.get('button'), bar = p.get('bar');
+  let progress;
+  bar.setAttribute = (name, value) => { if (name === 'aria-valuenow') progress = Number(value); };
   c.downloadControls(button,bar,p.get('status'),p.get('manual')).select('/v','视频',true);
   const done = button.click();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.ok(bar.value < bar.max);
+  assert.ok(progress >= 0 && progress < 100);
   p.tick(30000);
   await done;
   assert.equal(media.state.cancels,1);

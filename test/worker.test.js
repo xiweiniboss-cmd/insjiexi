@@ -26,7 +26,7 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   t.after(()=>mf.dispose());
   const url='https://www.instagram.com/reel/Dasg6uZuD5B/';
   const send=(value,from=origin)=>mf.dispatchFetch(origin+'/api/parse',{method:'POST',
-    headers:{origin:from,'Content-Type':'application/json'},body:JSON.stringify({url:value,token:'pass'})});
+    headers:{origin:from,'CF-Connecting-IP':'192.0.2.2','Content-Type':'application/json'},body:JSON.stringify({url:value,token:'pass'})});
   assert.equal((await send(url,'https://elsewhere.example')).status,403);
   assert.equal((await send('invalid')).status,400);
   const results=await Promise.all([send(url),send(url)]);
