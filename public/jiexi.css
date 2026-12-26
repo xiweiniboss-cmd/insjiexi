@@ -209,11 +209,7 @@ button {
 
 .jx-quota b,
 .jx-count b,
-.jx-step-no,
-.jxh-count,
-.dlprog .txt,
-.jxh-url,
-.jx-strip-cap {
+.jx-step-no {
   font-family: var(--jx-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -372,8 +368,7 @@ button {
 .jx-field .btn.ghost:hover { background: rgba(237, 237, 237, 0.06); }
 
 #parseBtn,
-#dlBtn,
-#saveBtn {
+#dlBtn {
   display: flex;
   width: 100%;
   margin-top: var(--jx-space-3);
@@ -443,18 +438,6 @@ button {
 
 .jx-play { display: block; }
 
-.jx-strip-cap {
-  display: flex;
-  justify-content: space-between;
-  width: 192px;
-  margin: var(--jx-space-2) 0 0;
-  font-size: var(--jx-text-xs);
-  line-height: var(--jx-leading-xs);
-  color: var(--jx-muted);
-}
-
-.jx-strip-cap span:last-child { color: var(--jx-secondary); }
-
 /* ----- 三步 ----- */
 
 .jx-steps {
@@ -503,14 +486,6 @@ button {
 
 /* ----- 状态、结果 ----- */
 
-.loading {
-  display: none;
-  margin-top: var(--jx-space-6);
-  font-size: var(--jx-text-sm);
-  line-height: var(--jx-leading-sm);
-  color: var(--jx-secondary);
-}
-
 .err {
   display: none;
   margin-top: var(--jx-space-6);
@@ -553,8 +528,7 @@ button {
 
   .card { padding: var(--jx-space-6); }
 
-  .jx-strip,
-  .jx-strip-cap { width: 300px; }
+  .jx-strip { width: 300px; }
 
   .jx-frame { padding: var(--jx-space-4) var(--jx-space-3); }
 
@@ -614,8 +588,8 @@ body {
     radial-gradient(ellipse at 94% 100%, rgb(181 145 81 / 12%), transparent 65%);
 }
 
-.card, .jxh { box-shadow: 0 2px 4px rgb(72 52 24 / 5%), 0 10px 24px -8px rgb(72 52 24 / 12%); }
-.btn:not(.ghost):hover:not(:disabled), .btn-ok:hover { background: var(--jx-accent-hover); }
+.card { box-shadow: 0 2px 4px rgb(72 52 24 / 5%), 0 10px 24px -8px rgb(72 52 24 / 12%); }
+.btn:not(.ghost):hover:not(:disabled) { background: var(--jx-accent-hover); }
 .btn.ghost, .jx-field .btn.ghost { background: var(--jx-surface); }
 .btn.ghost:hover, .jx-field .btn.ghost:hover { background: var(--jx-raised-hover); }
 .btn:focus-visible { outline-color: var(--jx-accent); }
@@ -636,10 +610,6 @@ body { background-color: var(--jx-paper); background-image: radial-gradient(elli
 .jx-strip { background: var(--jx-strip-fill); }
 .jx-still { background: linear-gradient(145deg, var(--jx-still-from), var(--jx-still-to)); }
 .jx-quota { background: transparent; }
-
-.jx-strip-cap {
-  display: none;
-}
 
 .jx-strip {
   display: block;
@@ -669,11 +639,6 @@ body { background-color: var(--jx-paper); background-image: radial-gradient(elli
     linear-gradient(180deg, var(--jx-still-from) 0%, var(--jx-still-to) 100%);
   box-shadow: inset 0 0 0 1px rgb(197 181 153 / 35%);
   color: var(--jx-secondary);
-}
-
-.jx-strip.is-land .jx-still,
-.jx-still.is-land {
-  aspect-ratio: 16 / 9;
 }
 
 .jx-still-core {
@@ -784,7 +749,7 @@ body { background-color: var(--jx-paper); background-image: radial-gradient(elli
     justify-content: center;
   }
 
-  .jx-strip:not(.is-land) {
+  .jx-strip {
     width: min(100%, 240px);
   }
 
