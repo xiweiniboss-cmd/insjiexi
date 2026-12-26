@@ -14,7 +14,6 @@
 :root:is([data-skin="dark"],[data-skin="closure"]) {
   color-scheme: dark;
   --jx-bg: #121519;
-  --jx-bg-deep: #0e1014;
   --jx-surface: #1e2229;
   --jx-raised: #2b313a;
   --jx-raised-hover: #363e49;
@@ -51,7 +50,6 @@
 }
 :root[data-skin="closure"] {
   --jx-bg: #0b0c19;
-  --jx-bg-deep: #090916;
   --jx-surface: #191931;
   --jx-raised: #292844;
   --jx-raised-hover: #38345c;
