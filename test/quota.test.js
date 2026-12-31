@@ -316,7 +316,7 @@ test('signed media URLs bypass the global DO, reject tampering, cross-origin use
     assert.equal(init.redirect,'manual');
     assert.ok(init.signal instanceof AbortSignal);
     calls++;
-    return new Response('a',{status:206,headers:{'Content-Type':'video/mp4'}});
+    return new Response('a',{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 0-0/1'}});
   });
   const file=(value,host='ins.example')=>worker.fetch(new Request('https://'+host+'/api/file/'+value,
     {headers:{Range:'bytes=0-0','CF-Connecting-IP':'192.0.2.1'}}),env);

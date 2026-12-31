@@ -15,6 +15,9 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
         calls++;
         return Response.json({code:2000,data:{videoUrl:'https://example.cdninstagram.com/file.mp4'}});
       }
+      if (req.headers.get('range') === 'bytes=1-2') {
+        return new Response('te',{status:206,headers:{'content-type':'video/mp4','content-range':'bytes 0-1/4'}});
+      }
       if (req.headers.get('range') === 'bytes=4-') return new Response('end',{status:416,headers:{'content-range':'bytes */4'}});
       if (req.headers.get('range')) {
         assert.equal(req.headers.get('if-range'),'"version"');
@@ -43,6 +46,9 @@ test('Worker with SQLite quota, mocked RedFox and streaming download',async t=>{
   assert.equal(partial.status,206);
   assert.equal(await partial.text(),'st');
   assert.equal(partial.headers.get('etag'),'"version"');
+  const mismatch = await mf.dispatchFetch(file,{headers:{range:'bytes=1-2'}});
+  assert.equal(mismatch.status,502);
+  assert.equal(mismatch.headers.has('content-range'),false);
   const invalid=await mf.dispatchFetch(file,{headers:{range:'bytes=4-'}});
   assert.equal(invalid.status,416);
   assert.equal(invalid.headers.get('content-range'),'bytes */4');
