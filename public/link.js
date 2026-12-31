@@ -1,5 +1,5 @@
 export function instagramLink(text) {
-  const links = String(text).match(/https?:\/\/[^\s"'<>，。！？、]+/gi) || [];
+  const links = String(text).match(/https?:\/\/[^\s"'<>/?#]+(?:[/?#][^\s"'<>，。；：？！）、】」』》〉”’…]*)?/gi) || [];
   for (const raw of links) {
     let u;
     try { u = new URL(raw.replace(/[)!?,.;}\]]+$/, '')); } catch { continue; }
