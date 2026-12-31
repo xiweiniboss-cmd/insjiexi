@@ -109,6 +109,26 @@ export class Quota extends DurableObject {
   }
 }
 
+// BEGIN shared/backend/media-range.js
+// A decompressed 206 or an unrelated slice cannot be appended to a local file.
+// Accept a shorter prefix of the requested interval (some CDNs cap each part).
+function validMediaPart(response, request) {
+  const headers = response.headers;
+  if ((headers.get('Content-Encoding') || 'identity').toLowerCase() !== 'identity') return false;
+  const actual = /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(headers.get('Content-Range') || '');
+  const wanted = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get('Range') || '');
+  if (!actual || !wanted || !(wanted[1] || wanted[2])) return false;
+  const start = Number(actual[1]), end = Number(actual[2]);
+  const total = actual[3] === '*' ? null : Number(actual[3]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) return false;
+  if (total !== null && (!Number.isSafeInteger(total) || end >= total)) return false;
+  const length = headers.get('Content-Length');
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) !== end - start + 1)) return false;
+  if (wanted[1]) return start === Number(wanted[1]) && (!wanted[2] || end <= Number(wanted[2]));
+  return total !== null && start === Math.max(0, total - Number(wanted[2])) && end === total - 1;
+}
+// END shared/backend/media-range.js
+
 async function download(request, target, save) {
   const url = mediaURL(target);
   if (!url) return fail('下载链接已过期，请重新解析。',410);
@@ -135,13 +155,14 @@ async function download(request, target, save) {
   const type = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const ext = new Map([['image/jpeg','jpg'],['image/webp','webp'],['image/png','png'],
     ['image/avif','avif'],['video/mp4','mp4'],['video/webm','webm'],['video/quicktime','mov']]).get(type);
-  if (![200,206].includes(res.status) || !ext) {
+  if (![200,206].includes(res.status) || !ext || !res.body || (res.status === 206 && !validMediaPart(res, request))) {
     await res.body?.cancel().catch(()=>{});
     return fail('下载失败，请打开原文件保存。',502);
   }
   const out = new Headers({'Content-Type':type,'X-Content-Type-Options':'nosniff',
     'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'});
-  for (const name of ['content-length','content-range','accept-ranges','etag','last-modified']) {
+  if (res.status === 206) out.set('Content-Range',res.headers.get('content-range'));
+  for (const name of ['content-length','accept-ranges','etag','last-modified']) {
     if (res.headers.has(name)) out.set(name,res.headers.get(name));
   }
   if (save) out.set('Content-Disposition','attachment; filename="ins-'+Date.now()+'.'+ext+'"');
