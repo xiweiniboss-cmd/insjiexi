@@ -46,3 +46,11 @@ test('handle images, mixed content, empty and private posts',async()=>{
 test('IPv6 addresses share a /64 quota',()=>{
   assert.equal(ipLimitKey('2001:db8::1'),ipLimitKey('2001:db8:0:0:1::f'));
 });
+
+test('分享文案紧贴链接时保留作品地址，完整校验域名', () => {
+  const link = 'https://www.instagram.com/p/DRhvwVLAHAG/';
+  for (const text of ['分享【' + link + '】，点击打开。', '《' + link + '》', '看 ' + link + '；分享']) {
+    assert.equal(instagramLink(text)?.url, link);
+  }
+  assert.equal(instagramLink(link.replace('.com/', '.com。example.org/')), null);
+});
